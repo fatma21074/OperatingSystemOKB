@@ -1,0 +1,21 @@
+-- Restore the v457 frontend first, then remove only the v458 additions.
+begin;
+set local lock_timeout = '5s';
+drop policy if exists okb_v458_permission_broadcast_read on realtime.messages;
+drop policy if exists okb_v458_permission_broadcast_scope on realtime.messages;
+drop policy if exists okb_v458_permission_broadcast_server_only on realtime.messages;
+drop trigger if exists okb_v458_cashier_revision on private.okb_treasury_v4_cashiers;
+drop trigger if exists okb_v458_role_revision on public.role_permissions;
+drop trigger if exists okb_v458_user_revision on public."user";
+drop function if exists public.okb_permission_role_catalog();
+drop function if exists public.okb_permission_sync(text,text);
+drop function if exists private.okb_v458_permission_snapshot(text,text);
+drop function if exists private.okb_v458_accept_topic(text);
+drop function if exists private.okb_v458_cashier_revision();
+drop function if exists private.okb_v458_role_revision();
+drop function if exists private.okb_v458_user_revision();
+drop function if exists private.okb_v458_bump(text,text);
+drop table if exists private.okb_v458_permission_revisions;
+drop function if exists private.okb_v458_role_key(text);
+notify pgrst, 'reload schema';
+commit;
