@@ -1,0 +1,134 @@
+/* Linkawy v440 — VISUAL BRANDING ONLY.
+   Scoped to existing login, exact-order boot, and header brand marks.
+   All functions, handlers, IDs, skin selection, form layout, and financial logic unchanged. */
+
+/* v441 — identical Linkawy mark, 3 color variants chosen through existing
+   html[data-okb-skin]. No JS, observers or extra image requests for hidden themes. */
+html{--linkawy-mark:url('../assets/linkawy-monogram.ocean.v441.png')}
+html[data-okb-skin="arctic"]{--linkawy-mark:url('../assets/linkawy-monogram.light.v441.png')}
+html[data-okb-skin="gold"]{--linkawy-mark:url('../assets/linkawy-monogram.gold.v441.png')}
+.linkawy-theme-art{
+  background-image:var(--linkawy-mark)!important;
+  background-repeat:no-repeat!important;
+  background-position:center!important;
+  background-size:contain!important;
+  flex:none!important;
+}
+#loginPage .okb-login-logo{
+  background:#081733!important;
+  border:1px solid rgba(104,143,244,.35)!important;
+  overflow:hidden!important;
+}
+html[data-okb-skin="arctic"] #loginPage .okb-login-logo{
+  background:#eaf4ff!important;
+  border-color:#a8c9ed!important;
+}
+html[data-okb-skin="gold"] #loginPage .okb-login-logo{
+  background:#1c160b!important;
+  border-color:#d8a742!important;
+}
+#loginPage .okb-login-logo .linkawy-theme-art{
+  width:calc(100% - 10px)!important;
+  height:calc(100% - 10px)!important;
+}
+#loginPage .okb-login-brand strong{
+  font-size:clamp(25px,2.8vw,35px)!important;
+  letter-spacing:-1.1px!important;
+}
+#loginPage .okb-login-brand small{
+  letter-spacing:2.6px!important;
+  font-size:clamp(9px,.9vw,13px)!important;
+}
+@media(max-width:480px){
+  #loginPage .okb-login-brand strong{font-size:25px!important}
+  #loginPage .okb-login-brand small{font-size:9px!important;letter-spacing:1.8px!important}
+  #loginPage .okb-login-logo .linkawy-theme-art{width:calc(100% - 6px)!important;height:calc(100% - 6px)!important}
+}
+
+/* Keep the header's existing position, behavior and per-theme border treatment. */
+#app .app-header .brand-badge,
+html[data-okb-skin="gold"] #app .app-header .brand-badge,
+html[data-okb-skin="arctic"] #app .app-header .brand-badge{
+  width:auto!important;
+  min-width:94px!important;
+  height:32px!important;
+  padding:2px 7px 2px 3px!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:3px!important;
+  white-space:nowrap!important;
+  flex-shrink:0!important;
+}
+#app .app-header .brand-badge .linkawy-theme-art{
+  display:block!important;
+  width:27px!important;
+  height:27px!important;
+  flex:none!important;
+}
+#app .app-header .brand-badge span{
+  display:inline!important;
+  font-family:Inter,Arial,sans-serif!important;
+  font-size:12px!important;
+  font-weight:800!important;
+  letter-spacing:-.4px!important;
+  text-transform:none!important;
+  line-height:1!important;
+}
+html[data-okb-skin="arctic"] #app .app-header .brand-badge span{color:#14376c!important}
+html[data-okb-skin="gold"] #app .app-header .brand-badge span{color:#f7d377!important}
+html:not([data-okb-skin="gold"]):not([data-okb-skin="arctic"]) #app .app-header .brand-badge span{color:#f7faff!important}
+@media(max-width:768px){
+  #app .app-header .brand-badge,
+  html[data-okb-skin="gold"] #app .app-header .brand-badge,
+  html[data-okb-skin="arctic"] #app .app-header .brand-badge{
+    width:36px!important;min-width:36px!important;height:36px!important;
+    padding:2px!important;
+    border-radius:12px!important;
+  }
+  #app .app-header .brand-badge span{display:none!important}
+  #app .app-header .brand-badge .linkawy-theme-art{width:32px!important;height:32px!important}
+}
+
+/* Loading screen logo: the complete panel, spinner and timeout flow are untouched. */
+html #okbExactOrderBoot .okb-boot-mark{
+  background:#081733!important;
+  overflow:hidden!important;
+  border:1px solid rgba(104,143,244,.3)!important;
+}
+html[data-okb-skin="arctic"] #okbExactOrderBoot .okb-boot-mark{
+  background:#eaf4ff!important;
+  border-color:#a8c9ed!important;
+}
+html[data-okb-skin="gold"] #okbExactOrderBoot .okb-boot-mark{
+  background:#1c160b!important;
+  border-color:#d8a742!important;
+}
+html #okbExactOrderBoot .okb-boot-mark .linkawy-theme-art{
+  display:block!important;
+  width:calc(100% - 6px)!important;
+  height:calc(100% - 6px)!important;
+}
+
+/* v442 — Light Mode header badge: WHITE interior + SKY BLUE frame only.
+   Preserve the original multicolor Linkawy mark, geometry and all other skins. */
+html[data-okb-skin="arctic"] #app .app-header .brand-badge{
+  background:#ffffff!important;
+  background-image:none!important;
+  border-color:#20bcec!important;
+  color:#14376c!important;
+  box-shadow:0 0 0 1px rgba(32,188,236,.10),0 2px 9px rgba(15,128,206,.10)!important;
+}
+
+/* v443 — Light header Linkawy BADGE ONLY.
+   The branch and orders page-specific Light selectors use :has() and otherwise
+   override the generic v442 badge style. These exact contextual overrides
+   preserve the existing header dimensions, logo artwork and all interactions. */
+html[data-okb-skin="arctic"] body:has(#ordersPage:not(.hidden)) #app .app-header .brand-badge,
+html[data-okb-skin="arctic"] body:has(#branchPage[data-okb-light-branch]:not(.hidden)) #app .app-header .brand-badge{
+  background:#fff!important;
+  background-image:none!important;
+  border-color:#20bcec!important;
+  color:#14376c!important;
+  box-shadow:0 0 0 1px rgba(32,188,236,.10),0 2px 9px rgba(15,128,206,.10)!important;
+}

@@ -1,0 +1,169 @@
+/* OKB v437 — collection modal ONLY: theme colors.
+   Do not edit dimensions, layout, transitions, visibility, form controls, disabled
+   state, event handlers or collection/accounting logic. Red financial warnings,
+   destructive actions and green success semantics remain distinguishable. */
+
+/* Ocean: existing dark/cyan visual language. Attribute absence = Ocean. */
+html #collectOrderModal{
+  --collect-panel:#1e2b3f;
+  --collect-card:#172438;
+  --collect-soft:#233650;
+  --collect-field:#1b2d44;
+  --collect-line:#3d647c;
+  --collect-accent:#22cfd3;
+  --collect-accent-soft:rgba(34,207,211,.13);
+  --collect-text:#f2f8ff;
+  --collect-muted:#b4c8da;
+  --collect-action:linear-gradient(135deg,#35e3df,#22cfd3 55%,#0ca6b8);
+  --collect-action-hover:linear-gradient(135deg,#70f5ec,#22cfd3 75%,#15b9c6);
+  --collect-action-text:#072b38;
+}
+html[data-okb-skin="arctic"] #collectOrderModal{
+  --collect-panel:#ffffff;
+  --collect-card:#f7faff;
+  --collect-soft:#edf5ff;
+  --collect-field:#ffffff;
+  --collect-line:#a8c9ed;
+  --collect-accent:#147bea;
+  --collect-accent-soft:rgba(20,123,234,.08);
+  --collect-text:#10284f;
+  --collect-muted:#48658b;
+  --collect-action:linear-gradient(135deg,#13c8ee,#1299ed 55%,#1267d7);
+  --collect-action-hover:linear-gradient(135deg,#38d6f6,#168df3 65%,#0866dd);
+  --collect-action-text:#fff;
+}
+html[data-okb-skin="gold"] #collectOrderModal{
+  --collect-panel:#14120e;
+  --collect-card:#1b1710;
+  --collect-soft:#241e14;
+  --collect-field:#1d1912;
+  --collect-line:#896b31;
+  --collect-accent:#d8a742;
+  --collect-accent-soft:rgba(216,167,66,.12);
+  --collect-text:#f5f0e5;
+  --collect-muted:#c7b891;
+  --collect-action:linear-gradient(135deg,#f7d377,#d8a742 55%,#af7924);
+  --collect-action-hover:linear-gradient(135deg,#ffe391,#e9ba55 60%,#c58b2d);
+  --collect-action-text:#17120d;
+}
+
+/* Modal shell and generic cards. Existing inline CSS controls all geometry. */
+html #collectOrderModal > div{
+  background:var(--collect-panel)!important;
+  border-color:var(--collect-line)!important;
+  color:var(--collect-text)!important;
+}
+html #collectOrderModal :is(h3,h4){color:var(--collect-text)!important;}
+html #collectOrderModal :is(#collectCustomerLabel,#collectNetLabel),
+html #collectOrderModal label[for="collectDateInput"]{color:var(--collect-muted)!important;}
+html #collectOrderModal > div > div:has(> div > #collectSalesInput) > div,
+html #collectOrderModal #collectPaymentMethodSection,
+html #collectOrderModal > div > div:has(> h4),
+html #collectOrderModal #collectSplitWrap{
+  background:var(--collect-soft)!important;
+  border-color:var(--collect-line)!important;
+}
+/* Summary tiles and their editable values, regardless of CSS page themes. */
+html #collectOrderModal :is(#collectSalesInput,#collectShippingInput,#collectSplitCashInput,#collectSplitTransferInput,#collectSplitTransferMethod,#collectDateInput){
+  background:var(--collect-field)!important;
+  border-color:var(--collect-line)!important;
+  color:var(--collect-text)!important;
+}
+html #collectOrderModal #collectSalesInput:focus,
+html #collectOrderModal #collectShippingInput:focus,
+html #collectOrderModal :is(#collectSplitCashInput,#collectSplitTransferInput,#collectSplitTransferMethod,#collectDateInput):focus{
+  border-color:var(--collect-accent)!important;
+  outline-color:var(--collect-accent)!important;
+}
+/* Theme-dependent decorative labels, retaining red shipping expense / warning. */
+html #collectOrderModal label[style*="color:#6366f1"]{color:var(--collect-accent)!important;}
+html #collectOrderModal #collectPaymentMethodSection > label{color:var(--collect-muted)!important;}
+html #collectOrderModal #collectPaymentMethodSection > div:first-of-type > label{
+  background:var(--collect-card)!important;
+  border-color:var(--collect-line)!important;
+  color:var(--collect-text)!important;
+}
+html #collectOrderModal #collectPaymentMethodSection > div:first-of-type > label:has(input:checked){
+  background:var(--collect-accent-soft)!important;
+  border-color:var(--collect-accent)!important;
+}
+html #collectOrderModal #collectPaymentMethodSection input[type="checkbox"]{accent-color:var(--collect-accent)!important;}
+/* Header badge and cancel/close actions. */
+html #collectOrderModal > div > div:first-child > div:first-child > div:first-child{
+  background:var(--collect-accent-soft)!important;
+  border-color:var(--collect-accent)!important;
+  color:var(--collect-accent)!important;
+}
+html #collectOrderModal > div > div:first-child > button,
+html #collectOrderModal [data-okb-custom-button="b249"]{
+  background:var(--collect-soft)!important;
+  border-color:var(--collect-line)!important;
+  color:var(--collect-text)!important;
+}
+/* Proof attach: theme accent only. Removal stays semantic red. */
+html #collectOrderModal #collectProofWrap label:has(#collectProofInput){
+  background:var(--collect-action)!important;
+  color:var(--collect-action-text)!important;
+}
+/* Leave collectNetBox and status colors under financial validation JS control. */
+html #collectOrderModal #collectConfirmBtn{
+  background:var(--collect-action)!important;
+  background-image:var(--collect-action)!important;
+  border-color:var(--collect-accent)!important;
+  color:var(--collect-action-text)!important;
+  -webkit-text-fill-color:var(--collect-action-text)!important;
+  box-shadow:0 2px 14px var(--collect-accent-soft)!important;
+  text-shadow:none!important;
+}
+html #collectOrderModal #collectConfirmBtn:is(:hover,:focus-visible):not(:disabled){
+  background:var(--collect-action-hover)!important;
+  background-image:var(--collect-action-hover)!important;
+}
+/* Date control icon contrast in light theme; color presentation only. */
+html[data-okb-skin="arctic"] #collectOrderModal #collectDateInput{color-scheme:light!important;}
+html[data-okb-skin="gold"] #collectOrderModal #collectDateInput,
+html:not([data-okb-skin="gold"]):not([data-okb-skin="arctic"]) #collectOrderModal #collectDateInput{color-scheme:dark!important;}
+
+
+/* ===== OKB v438 — viewport and layer safety for collection modal =====
+   Fixes only the modal shell presentation so it stays fully visible above the
+   branch header in Gold Mode on narrow screens. No functional or financial logic touched. */
+html #collectOrderModal{
+  z-index:2147483000!important;
+}
+html #collectOrderModal > div{
+  position:relative!important;
+  z-index:1!important;
+}
+
+@media screen and (max-width:768px){
+  html #collectOrderModal{
+    align-items:flex-start!important;
+    justify-content:center!important;
+    padding:12px!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch!important;
+  }
+  html #collectOrderModal > div{
+    width:min(100%,520px)!important;
+    max-width:520px!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:calc(100dvh - 24px)!important;
+    margin:auto!important;
+    border-radius:20px!important;
+    border-top:1px solid var(--collect-line)!important;
+    border-bottom:1px solid var(--collect-line)!important;
+  }
+}
+
+@media screen and (max-width:430px){
+  html #collectOrderModal{
+    padding:10px!important;
+  }
+  html #collectOrderModal > div{
+    width:100%!important;
+    max-height:calc(100dvh - 20px)!important;
+    padding:14px!important;
+  }
+}

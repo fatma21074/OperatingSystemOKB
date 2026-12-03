@@ -1,0 +1,58 @@
+/* OKB v436 — branch smart-selection actions: theme colors only.
+   Scoped to branchBulkActions; no changes to display, visibility, geometry or behavior. */
+
+/* Ocean Neon — cyan actions with dark legible text. */
+html:not([data-okb-skin="gold"]):not([data-okb-skin="arctic"]) #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft),
+html[data-okb-skin="ocean"] #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft){
+  background:linear-gradient(135deg,#35e3df 0%,#22cfd3 55%,#0ca6b8 100%)!important;
+  background-image:linear-gradient(135deg,#35e3df 0%,#22cfd3 55%,#0ca6b8 100%)!important;
+  border:1px solid #41e5e5!important;
+  color:#072b38!important;
+  -webkit-text-fill-color:#072b38!important;
+  box-shadow:0 3px 10px rgba(16,179,193,.21)!important;
+}
+/* Light Edition — sky blue actions with crisp white labeling. */
+html[data-okb-skin="arctic"] #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft){
+  background:linear-gradient(135deg,#13c8ee 0%,#1299ed 55%,#1267d7 100%)!important;
+  background-image:linear-gradient(135deg,#13c8ee 0%,#1299ed 55%,#1267d7 100%)!important;
+  border:1px solid #168be8!important;
+  color:#fff!important;
+  -webkit-text-fill-color:#fff!important;
+  box-shadow:0 3px 10px rgba(18,115,218,.16)!important;
+}
+/* Black & Gold — metallic gold action buttons with dark labeling. */
+html[data-okb-skin="gold"] #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft){
+  background:linear-gradient(135deg,#f7d377 0%,#d8a742 55%,#af7924 100%)!important;
+  background-image:linear-gradient(135deg,#f7d377 0%,#d8a742 55%,#af7924 100%)!important;
+  border:1px solid #f0c76a!important;
+  color:#17120d!important;
+  -webkit-text-fill-color:#17120d!important;
+  box-shadow:0 3px 10px rgba(216,167,66,.20)!important;
+}
+/* Hover/focus: same theme, slightly brighter. Keep sizing and transforms untouched. */
+html:not([data-okb-skin="gold"]):not([data-okb-skin="arctic"]) #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft):is(:hover,:focus-visible),
+html[data-okb-skin="ocean"] #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft):is(:hover,:focus-visible){
+  background:linear-gradient(135deg,#70f5ec,#22cfd3 75%,#15b9c6)!important;
+  background-image:linear-gradient(135deg,#70f5ec,#22cfd3 75%,#15b9c6)!important;
+}
+html[data-okb-skin="arctic"] #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft):is(:hover,:focus-visible){
+  background:linear-gradient(135deg,#38d6f6,#168df3 65%,#0866dd)!important;
+  background-image:linear-gradient(135deg,#38d6f6,#168df3 65%,#0866dd)!important;
+}
+html[data-okb-skin="gold"] #app #branchPage #branchBulkActions :is(.branch-bulk-print,.branch-bulk-edit,.branch-bulk-transfer,.branch-bulk-note,button.soft):is(:hover,:focus-visible){
+  background:linear-gradient(135deg,#ffe391,#e9ba55 60%,#c58b2d)!important;
+  background-image:linear-gradient(135deg,#ffe391,#e9ba55 60%,#c58b2d)!important;
+}
+/* Destructive actions retain their red identity in all three themes. */
+html #app #branchPage #branchBulkActions :is(.branch-bulk-delete,.branch-delete-proof-btn){
+  background:linear-gradient(135deg,#dc2626,#ef4444)!important;
+  background-image:linear-gradient(135deg,#dc2626,#ef4444)!important;
+  border:1px solid #ef4444!important;
+  color:#fff!important;
+  -webkit-text-fill-color:#fff!important;
+  box-shadow:0 3px 10px rgba(220,38,38,.20)!important;
+}
+html #app #branchPage #branchBulkActions :is(.branch-bulk-delete,.branch-delete-proof-btn):is(:hover,:focus-visible){
+  background:linear-gradient(135deg,#ef4444,#b91c1c)!important;
+  background-image:linear-gradient(135deg,#ef4444,#b91c1c)!important;
+}

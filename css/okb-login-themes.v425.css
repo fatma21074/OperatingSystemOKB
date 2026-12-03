@@ -1,0 +1,117 @@
+/* v425 — Login-theme presentation only: shares the original switcher storage/selector.
+   No authentication / session / financial logic, no extra JS and no UI animations. */
+#loginPage .okb-login-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+#loginPage .okb-login-modes{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:999px;border:1px solid #355369;background:#092235;flex-shrink:0}
+#loginPage .okb-login-mode{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-width:55px;min-height:29px;padding:5px 10px;border:0;border-radius:999px;background:transparent;color:#c6dce8;font:700 11px/1 Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;box-shadow:none;transition:background-color .12s ease,color .12s ease}
+#loginPage .okb-login-mode:focus-visible{outline:2px solid #17cbc6;outline-offset:2px}
+#loginPage .okb-login-mode:hover{background:#27475c;color:#fff}
+html:not([data-okb-skin="gold"]):not([data-okb-skin="arctic"]) #loginPage .okb-login-mode-ocean{background:linear-gradient(100deg,#23d6cf,#10afa9);color:#061c28}
+#loginPage .okb-login-control{display:none}
+/* Light Mode: white and sky-blue as in the approved user visual. */
+html[data-okb-skin="arctic"] #loginPage.login-page-new{background:radial-gradient(ellipse at 50% 40%,#fff 0%,#f0f6ff 73%,#e9f2fe 100%);color:#112a50;color-scheme:light}
+html[data-okb-skin="arctic"] #loginPage .okb-login-shell{background:#fff;border-color:#aac8f7;box-shadow:0 18px 60px rgba(33,97,167,.12)}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero{background:radial-gradient(circle at 80% 83%,rgba(21,203,234,.18),transparent 48%),radial-gradient(circle at 95% 15%,rgba(20,152,242,.10),transparent 48%),linear-gradient(125deg,#fbfdff,#eff7ff)}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero:before{background:none}
+html[data-okb-skin="arctic"] #loginPage .okb-login-logo{background:linear-gradient(140deg,#0dd9e7,#065ff0);box-shadow:0 12px 32px rgba(15,136,218,.16)}
+html[data-okb-skin="arctic"] #loginPage .okb-login-brand strong{color:#102752}
+html[data-okb-skin="arctic"] #loginPage .okb-login-brand small{color:#6781a8}
+html[data-okb-skin="arctic"] #loginPage .okb-login-pill{border-color:#1b81fa;color:#0873e3}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1{color:#0e2852}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1 em{color:#047cf9}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content p{color:#486489}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-foot{color:#7088ad}
+html[data-okb-skin="arctic"] #loginPage .okb-login-orbit{border-color:rgba(5,180,233,.38)}
+html[data-okb-skin="arctic"] #loginPage .okb-login-orbit-two{border-color:#10c9f4;box-shadow:-12px -12px 45px rgba(11,190,224,.12);background:radial-gradient(ellipse at top left,rgba(7,200,235,.10),transparent 65%)}
+html[data-okb-skin="arctic"] #loginPage .okb-login-form-area{background:linear-gradient(145deg,#fff,#fafdff);border-left-color:#b8d2f2}
+html[data-okb-skin="arctic"] #loginPage .okb-login-overline{color:#3165bb}
+html[data-okb-skin="arctic"] #loginPage .okb-login-form-inner h2{color:#102852}
+html[data-okb-skin="arctic"] #loginPage .okb-login-explainer{color:#49658b}
+html[data-okb-skin="arctic"] #loginPage .field-label{color:#12294e}
+html[data-okb-skin="arctic"] #loginPage .field-input{background:#f4f8fe;color:#102950;border-color:#a9c5f4;box-shadow:none}
+html[data-okb-skin="arctic"] #loginPage .field-input:focus{background:#fff;border-color:#0a83ed;box-shadow:0 0 0 3px rgba(15,150,245,.12)}
+html[data-okb-skin="arctic"] #loginPage .field-input::placeholder{color:#6681a8}
+html[data-okb-skin="arctic"] #loginPage .okb-login-input-wrap>svg{stroke:#496c9b}
+html[data-okb-skin="arctic"] #loginPage .eye-icon{color:#496c9b}
+html[data-okb-skin="arctic"] #loginPage .signin-btn{background:linear-gradient(100deg,#04cbed,#0964f4);color:#fff;box-shadow:0 14px 34px rgba(19,112,221,.13)}
+html[data-okb-skin="arctic"] #loginPage .okb-login-modes{background:#f2f7ff;border-color:#b5d2fa}
+html[data-okb-skin="arctic"] #loginPage .okb-login-mode{color:#2d5784}
+html[data-okb-skin="arctic"] #loginPage .okb-login-mode:hover{background:#dfedff;color:#075bb8}
+html[data-okb-skin="arctic"] #loginPage .okb-login-modes .okb-login-mode-arctic,html[data-okb-skin="arctic"] #loginPage .okb-login-modes .okb-login-mode-arctic:hover{background:linear-gradient(110deg,#05cbef,#0b77ed)!important;color:#fff!important}
+html[data-okb-skin="arctic"] #loginPage .okb-login-mode:focus-visible{outline-color:#0878fa}
+/* Gold Mode: charcoal, fine gold borders, balanced metallic gradients. */
+html[data-okb-skin="gold"] #loginPage.login-page-new{background:radial-gradient(ellipse at 50% 55%,#292113 0%,#110f0b 65%,#090807 100%);color:#f8f5eb;color-scheme:dark}
+html[data-okb-skin="gold"] #loginPage .okb-login-shell{background:#0f0d09;border-color:#d8a742;box-shadow:0 21px 67px rgba(0,0,0,.55),0 0 38px rgba(192,144,39,.12)}
+html[data-okb-skin="gold"] #loginPage .okb-login-hero{background:radial-gradient(circle at 0% 100%,rgba(245,186,50,.29),transparent 42%),radial-gradient(circle at 89% 5%,rgba(182,129,30,.17),transparent 50%),linear-gradient(135deg,#17140e,#0d0c09 65%,#1b160d)}
+html[data-okb-skin="gold"] #loginPage .okb-login-hero:before{background:radial-gradient(ellipse at 55% 50%,transparent 24%,rgba(8,7,5,.4) 74%)}
+html[data-okb-skin="gold"] #loginPage .okb-login-logo{background:linear-gradient(135deg,#ffe98c,#e1b43c 55%,#a87616);box-shadow:0 12px 32px rgba(202,145,30,.22)}
+html[data-okb-skin="gold"] #loginPage .okb-login-logo span{border-color:#0e0c08}
+html[data-okb-skin="gold"] #loginPage .okb-login-brand strong{color:#f8f5ef}
+html[data-okb-skin="gold"] #loginPage .okb-login-brand small{color:#e2c17d}
+html[data-okb-skin="gold"] #loginPage .okb-login-pill{border-color:#d8a742;color:#f1c853}
+html[data-okb-skin="gold"] #loginPage .okb-login-hero-content h1{color:#faf7f0}
+html[data-okb-skin="gold"] #loginPage .okb-login-hero-content h1 em{color:#f2c648}
+html[data-okb-skin="gold"] #loginPage .okb-login-progress{display:none}
+html[data-okb-skin="gold"] #loginPage .okb-login-control{display:inline}
+html[data-okb-skin="gold"] #loginPage .okb-login-hero-content p{color:#cbc7be}
+html[data-okb-skin="gold"] #loginPage .okb-login-hero-foot{color:#c9bb9b}
+html[data-okb-skin="gold"] #loginPage .okb-login-orbit{border-color:rgba(218,160,38,.55)}
+html[data-okb-skin="gold"] #loginPage .okb-login-orbit-two{border-color:#e7b940;box-shadow:-14px -16px 58px rgba(222,167,42,.25);background:radial-gradient(ellipse at top left,rgba(222,170,43,.17),transparent 64%)}
+html[data-okb-skin="gold"] #loginPage .okb-login-form-area{background:radial-gradient(ellipse at 55% 50%,#19150e,#0b0a08 78%);border-left-color:rgba(218,167,66,.55)}
+html[data-okb-skin="gold"] #loginPage .okb-login-overline{color:#f7cf5c}
+html[data-okb-skin="gold"] #loginPage .okb-login-form-inner h2{color:#fbfaf6}
+html[data-okb-skin="gold"] #loginPage .okb-login-explainer{color:#c7c4bd}
+html[data-okb-skin="gold"] #loginPage .field-label{color:#f8f7f2}
+html[data-okb-skin="gold"] #loginPage .field-input{background:linear-gradient(125deg,#201a0f,#28200f);color:#fff;border-color:#886a2a;box-shadow:inset 0 1px 5px rgba(0,0,0,.16)}
+html[data-okb-skin="gold"] #loginPage .field-input:focus{background:#28200f;border-color:#f2c957;box-shadow:0 0 0 3px rgba(226,174,66,.14)}
+html[data-okb-skin="gold"] #loginPage .field-input::placeholder{color:#c4c0b8}
+html[data-okb-skin="gold"] #loginPage .okb-login-input-wrap>svg{stroke:#f4edda}
+html[data-okb-skin="gold"] #loginPage .eye-icon{color:#f5e7c6}
+html[data-okb-skin="gold"] #loginPage .signin-btn{background:linear-gradient(115deg,#ffe47b,#e5b736 55%,#c59019);color:#17120d;box-shadow:0 14px 32px rgba(199,148,33,.23)}
+html[data-okb-skin="gold"] #loginPage .okb-login-modes{background:#18140d;border-color:#9e7a38}
+html[data-okb-skin="gold"] #loginPage .okb-login-mode{color:#e1cd9e}
+html[data-okb-skin="gold"] #loginPage .okb-login-mode:hover{background:#302617;color:#fff3ce}
+html[data-okb-skin="gold"] #loginPage .okb-login-modes .okb-login-mode-gold,html[data-okb-skin="gold"] #loginPage .okb-login-modes .okb-login-mode-gold:hover{background:linear-gradient(135deg,#ffe47b,#d8a742 55%,#af7924)!important;color:#17120d!important}
+html[data-okb-skin="gold"] #loginPage .okb-login-mode:focus-visible{outline-color:#f7d377}
+@media(max-width:850px){html[data-okb-skin="arctic"] #loginPage .okb-login-form-area{border-left:0;border-top-color:#b8d2f2}html[data-okb-skin="gold"] #loginPage .okb-login-form-area{border-left:0;border-top-color:rgba(218,167,66,.55)}}
+@media(max-width:480px){#loginPage .okb-login-topline{flex-wrap:wrap}#loginPage .okb-login-modes{max-width:100%}#loginPage .okb-login-mode{min-width:50px;min-height:28px;padding:5px 9px}}
+@media(prefers-reduced-motion:reduce){#loginPage .okb-login-mode{transition:none}}
+/* v425 contrast protection: legacy global heading colors use !important. */
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1,
+html[data-okb-skin="arctic"] #loginPage .okb-login-form-inner h2{
+ color:#102852 !important;-webkit-text-fill-color:#102852 !important;
+}
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1 em,
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1 em span{
+ color:#047cf9 !important;-webkit-text-fill-color:#047cf9 !important;
+}
+
+/* v426: Login presentation refinements only. Retain shared theme state and login flow. */
+#loginPage .okb-login-modes{
+  gap:4px;
+  padding:4px;
+}
+#loginPage .okb-login-mode{
+  min-width:64px;
+  min-height:34px;
+  padding:7px 12px;
+  font-size:12px;
+}
+#loginPage .okb-login-overline{
+  font-size:14px;
+}
+/* Light: both headline lines use the approved Real progress. blue. */
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1,
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1 em,
+html[data-okb-skin="arctic"] #loginPage .okb-login-hero-content h1 em span{
+  color:#047cf9 !important;
+  -webkit-text-fill-color:#047cf9 !important;
+}
+/* Gold keeps the existing white first line + metallic-gold second line. */
+@media(max-width:480px){
+  #loginPage .okb-login-mode{
+    min-width:57px;
+    min-height:32px;
+    padding:6px 10px;
+    font-size:11px;
+  }
+}

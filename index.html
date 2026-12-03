@@ -6,7 +6,23 @@
   <meta http-equiv="Expires" content="0">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Operation System OKB</title>
+<!-- v388: apply the saved visual skin before CSS and first paint; no data requests. -->
+<script>
+(function(){
+  try {
+    var skin=localStorage.getItem('okb_visual_skin_v360');
+    if(skin==='arctic'||skin==='gold') document.documentElement.setAttribute('data-okb-skin',skin);
+  }catch(e){}
+})();
+</script>
+  <title>Linkawy | Business Platform</title>
+  <!-- v428 safe loading hints: connection setup only; no execution order changes. -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Main application script is referenced at the footer; discover its bytes early. -->
+  <link rel="preload" href="js/main.v307.js?v=20261203-v457-final-release" as="script">
+
 <!-- v280: reuse the existing boot screen for Hard Refresh / Hard Cache restoration.
      The pre-existing silent-restore marker is read but never consumed here;
      authentication and marker consumption remain owned by main.v278.js. -->
@@ -57,7 +73,7 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261104-v359-settings-users-permissions">
+  <link rel="stylesheet" href="css/style.css?v=383-top-search-v444">
 <style>
 /* v288: Login-page visual skin. All selectors scoped to #loginPage; auth logic unchanged. */
 #loginPage.login-page-new{direction:ltr;box-sizing:border-box;background:radial-gradient(ellipse at 52% 43%,#142e40 0%,#081723 65%,#06111b 100%);padding:clamp(16px,4vh,44px) clamp(14px,4vw,66px);font-family:Inter,Arial,sans-serif;color:#f7f9ff;overflow:auto}
@@ -504,33 +520,105 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
 #pendingPage.okb-report-stopped > :not(.okb-report-manual-bar),
 #shippingBranchPerformanceCard.okb-report-stopped > :not(.okb-report-manual-bar){display:none!important}
 </style>
+<link rel="stylesheet" href="css/okb-arctic-light.v360.css?v=20261105-v382-css-cleanup-batch1" />
+<link rel="stylesheet" href="css/okb-gold-foundation.v388.css?v=20261106-v424-abnormal-action-alignment" />
+<link rel="stylesheet" href="css/okb-login-themes.v425.css?v=20261107-v426-login-ui-polish" />
+<link rel="stylesheet" href="css/okb-branch-bulk-theme.v436.css?v=20261108-v436" />
+<link rel="stylesheet" href="css/okb-collect-modal-theme.v437.css?v=20261108-v438" />
+<!-- v439: ONLY exact-order boot screen colors. No geometry, animation or execution changes. -->
+<style id="okb-exact-order-boot-skins-v439">
+/* Ocean Neon (default) */
+html #okbExactOrderBoot{
+  --okb-boot-bg:#071b2a;
+  --okb-boot-fg:#ffffff;
+  --okb-boot-header-bg:#092235;
+  --okb-boot-header-border:#1c6071;
+  --okb-boot-mark-bg:#15bfc6;
+  --okb-boot-mark-fg:#072536;
+  --okb-boot-card-bg:#102d42;
+  --okb-boot-card-border:#236b7a;
+  --okb-boot-spinner-track:#1d4254;
+  --okb-boot-spinner-head:#22cfd3;
+  --okb-boot-muted:#c5dce9;
+  --okb-boot-footer:#93b8cc;
+}
+/* Light Edition */
+html[data-okb-skin="arctic"] #okbExactOrderBoot{
+  --okb-boot-bg:#f4f8fe;
+  --okb-boot-fg:#123263;
+  --okb-boot-header-bg:#ffffff;
+  --okb-boot-header-border:#c7dcf5;
+  --okb-boot-mark-bg:#1682e8;
+  --okb-boot-mark-fg:#ffffff;
+  --okb-boot-card-bg:#ffffff;
+  --okb-boot-card-border:#bdd6f4;
+  --okb-boot-spinner-track:#e0edfc;
+  --okb-boot-spinner-head:#1180eb;
+  --okb-boot-muted:#54769c;
+  --okb-boot-footer:#6f91b5;
+}
+/* Gold Black */
+html[data-okb-skin="gold"] #okbExactOrderBoot{
+  --okb-boot-bg:#0c0b09;
+  --okb-boot-fg:#f7d377;
+  --okb-boot-header-bg:#15120d;
+  --okb-boot-header-border:#98742c;
+  --okb-boot-mark-bg:#d8a742;
+  --okb-boot-mark-fg:#17120d;
+  --okb-boot-card-bg:#19150f;
+  --okb-boot-card-border:#af8737;
+  --okb-boot-spinner-track:#4a3b20;
+  --okb-boot-spinner-head:#f7d377;
+  --okb-boot-muted:#e1c78d;
+  --okb-boot-footer:#bc9c59;
+}
+/* Only paint properties: existing structure, spacing and spinner animation remain unchanged. */
+html #okbExactOrderBoot{background:var(--okb-boot-bg)!important;color:var(--okb-boot-fg)!important;}
+html #okbExactOrderBoot .okb-boot-header{background:var(--okb-boot-header-bg)!important;border-bottom-color:var(--okb-boot-header-border)!important;}
+html #okbExactOrderBoot .okb-boot-mark{background:var(--okb-boot-mark-bg)!important;color:var(--okb-boot-mark-fg)!important;}
+html #okbExactOrderBoot .okb-boot-brand{color:var(--okb-boot-fg)!important;}
+html #okbExactOrderBoot .okb-boot-brand small{color:var(--okb-boot-muted)!important;}
+html #okbExactOrderBoot .okb-boot-card{background:var(--okb-boot-card-bg)!important;border-color:var(--okb-boot-card-border)!important;}
+html #okbExactOrderBoot .okb-boot-wheel{border-color:var(--okb-boot-spinner-track)!important;border-top-color:var(--okb-boot-spinner-head)!important;}
+html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title{color:var(--okb-boot-fg)!important;}
+html #okbExactOrderBoot .okb-boot-desc{color:var(--okb-boot-muted)!important;}
+html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
+</style>
+<link rel="stylesheet" href="css/linkawy-brand.v440.css?v=20261109-v443" />
 </head>
 
 <body>
 <!-- v276: visually covers only a new exact-order tab until its authorized page is ready. -->
 <div id="okbExactOrderBoot" role="status" aria-live="polite" aria-label="جاري تجهيز البيانات">
-  <div class="okb-boot-header"><div class="okb-boot-mark" aria-hidden="true">✚</div><div class="okb-boot-brand">OKB System<small>Order Management</small></div></div>
+  <div class="okb-boot-header"><div class="okb-boot-mark" aria-hidden="true"><div class="linkawy-theme-art" aria-hidden="true"></div></div><div class="okb-boot-brand">Linkawy<small>Order Management</small></div></div>
   <div class="okb-boot-body"><div class="okb-boot-card">
     <div class="okb-boot-wheel" aria-hidden="true"></div>
     <h2 class="okb-boot-title">جاري تجهيز البيانات...</h2>
     <p class="okb-boot-desc">لحظات، وسيتم عرض التفاصيل</p>
   </div></div>
-  <div class="okb-boot-foot">OKB · Secure Workspace</div>
+  <div class="okb-boot-foot">Linkawy · Secure Workspace</div>
 </div>
 
 <!-- ================== Login Page: v288 Visual Only ================== -->
 <section class="login-page-new" id="loginPage" dir="ltr">
   <div class="okb-login-shell">
     <div class="okb-login-hero">
-      <div class="okb-login-brand"><div class="okb-login-logo" aria-hidden="true"><span></span></div><div><strong>OKB</strong><small>S Y S T E M</small></div></div>
-      <div class="okb-login-hero-content"><div class="okb-login-pill">PLATFORM ADMINISTRATION</div><h1>One platform.<br><em>Real progress.</em></h1><p>Secure access to your company management and onboarding control center.</p></div>
+      <div class="okb-login-brand"><div class="okb-login-logo" aria-hidden="true"><div class="linkawy-theme-art" aria-hidden="true"></div></div><div><strong>Linkawy</strong><small>P L A T F O R M</small></div></div>
+      <div class="okb-login-hero-content"><div class="okb-login-pill">PLATFORM ADMINISTRATION</div><h1>One platform.<br><em><span class="okb-login-progress">Real progress.</span><span class="okb-login-control">Real progress.</span></em></h1><p>Secure access to your company management and onboarding control center.</p></div>
       <div class="okb-login-orbit okb-login-orbit-one" aria-hidden="true"></div><div class="okb-login-orbit okb-login-orbit-two" aria-hidden="true"></div>
-      <div class="okb-login-hero-foot">OKB &nbsp;·&nbsp; Platform</div>
+      <div class="okb-login-hero-foot">Linkawy &nbsp;·&nbsp; Platform</div>
     </div>
     <div class="okb-login-form-area"><div class="okb-login-form-inner">
-      <div class="okb-login-overline">USER ACCESS</div>
+      <div class="okb-login-topline">
+        <div class="okb-login-overline">USER ACCESS</div>
+        <div class="okb-login-modes" role="group" aria-label="Login color theme">
+          <button class="okb-login-mode okb-login-mode-ocean" type="button" onclick="OKBTheme.select('ocean')" aria-label="Ocean Mode">Ocean</button>
+          <button class="okb-login-mode okb-login-mode-arctic" type="button" onclick="OKBTheme.select('arctic')" aria-label="Light Mode">Light</button>
+          <button class="okb-login-mode okb-login-mode-gold" type="button" onclick="OKBTheme.select('gold')" aria-label="Gold Mode">Gold</button>
+        </div>
+      </div>
       <h2>Sign in to Control Center</h2>
-      <p class="okb-login-explainer">Use your existing OKB username and password to sign in securely.</p>
+      <p class="okb-login-explainer">Use your existing Linkawy username and password to sign in securely.</p>
       <div class="field-group"><label class="field-label" for="loginUsername">Username</label><div class="okb-login-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><input class="field-input" id="loginUsername" onkeypress="handleEnter(event)" placeholder="username@example.com" type="text" autocomplete="username"/></div></div>
       <div class="field-group field-group-last"><label class="field-label" for="loginPassword">Password</label><div class="password-wrap okb-login-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input class="field-input" id="loginPassword" onkeypress="handleEnter(event)" placeholder="Your password" type="password" autocomplete="current-password"/><span class="eye-icon" onclick="togglePassword()" role="button" tabindex="0" aria-label="Show or hide password">👁</span></div></div>
       <button data-okb-custom-button="b1" class="signin-btn" id="loginSubmitBtn" onclick="login()">Sign In <span class="okb-login-arrow" aria-hidden="true">→</span></button>
@@ -544,9 +632,9 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
 <header class="app-header">
 <div class="app-brand">
 <button data-okb-custom-button="b2" class="mobile-smart-back" id="mobileSmartBackBtn" type="button" onclick="mobileSmartBack()" aria-label="الرجوع إلى الصفحة السابقة">←</button>
-<div class="brand-badge">OKB</div>
+<div class="brand-badge"><div class="linkawy-theme-art" aria-hidden="true"></div><span>Linkawy</span></div>
 <div class="mobile-brand-copy" aria-live="polite">
-  <strong>OKB</strong>
+  <strong>Linkawy</strong>
   <span id="mobilePageTitle">Dashboard</span>
 </div>
 </div>
@@ -605,7 +693,8 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
     <button data-okb-custom-button="b14" class="okb-branch-btn" data-branch="المنصورة" onclick="openBranchPage('المنصورة')">فرع المنصورة</button>
     <button data-okb-custom-button="b15" class="okb-stores-report-btn" id="okbStoresReportMenuBtn" type="button" onclick="showOKBStoresReportPage()"><span>OKB Abnormal</span><b class="hidden" id="okbStoresReportBadge">0</b></button>
     <button data-okb-custom-button="b16" class="okb-stores-report-btn daily-report-page-item hidden" id="dailyReportStoresMenuBtn" type="button" onclick="closeOKBStoresMenu();showBranchRankPage()"><span>📋 Daily Report</span></button>
-    <button data-okb-custom-button="b17" class="okb-stores-report-btn branches-treasury-page-item hidden" id="branchesTreasuryMenuBtn" type="button" onclick="showBranchesTreasuryPage()"><span>🏦 خزنة الفروع</span></button>
+    <button id="cashierTreasuryMenuBtn" type="button" class="okb-stores-btn hidden" onclick="openAssignedCashierTreasury()">🏦 خزنة فرعي</button>
+<button data-okb-custom-button="b17" class="okb-stores-report-btn branches-treasury-page-item hidden" id="branchesTreasuryMenuBtn" type="button" onclick="showBranchesTreasuryPage()"><span>🏦 خزنة الفروع</span></button>
     <button data-okb-custom-button="b18" class="okb-stores-report-btn commission-page-item hidden" id="commissionMenuBtn" type="button" onclick="showCommissionPage()"><span>Commission 🚩</span></button>
   </div>
 </div>
@@ -653,10 +742,16 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
   </span>
   <span class="product-reports-label">Product Reports</span>
 </button>
-<button data-okb-custom-button="b27" class="theme-toggle" onclick="toggleTheme()" title="تبديل الوضع الليلي">
-<span class="icon-moon">🌙</span>
-<span class="icon-sun">☀️</span>
-</button>
+<div class="okb-skin-switcher">
+  <button data-okb-custom-button="b27" class="theme-toggle" id="okbSkinToggle" type="button" onclick="OKBTheme.toggleMenu(event)" aria-label="اختيار ثيم النظام" aria-haspopup="true" aria-expanded="false" aria-controls="okbSkinMenu" title="اختيار ثيم OKB">
+    <span class="icon-moon">🌙</span><span class="icon-sun">☀️</span>
+  </button>
+  <div class="okb-skin-menu" id="okbSkinMenu" role="menu" hidden>
+    <button type="button" role="menuitemradio" aria-checked="true" data-skin="ocean" class="okb-skin-option" onclick="OKBTheme.select('ocean')"><span class="skin-dot"></span>Ocean Mode</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-skin="arctic" class="okb-skin-option" onclick="OKBTheme.select('arctic')"><span class="skin-dot"></span>Light Mode</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-skin="gold" class="okb-skin-option" onclick="OKBTheme.select('gold')"><span class="skin-dot"></span>Gold Mode</button>
+  </div>
+</div>
 
 <span id="secretaryAuditNotification" class="hidden" style="display:none" aria-hidden="true">0</span>
 <!-- Preserve the Financial Audit notification target without exposing its old header button. -->
@@ -703,7 +798,7 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
 <div class="card">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
 <h1>إضافة أوردر جديد</h1>
-<div class="page-user-refresh"><button data-okb-custom-button="b36" id="adminHardRefreshBtn" class="user-tag page-refresh-btn admin-hard-refresh-btn" type="button" onclick="hardRefreshAdmin(this)" style="display:none">⚡ Hard Refresh</button><button data-okb-custom-button="b37" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button><span class="user-tag okb-hidden-inline-identity"><span id="userNameInline">User</span> | <span id="userRoleInline">role</span></span><button data-okb-custom-button="b38" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div>
+<div class="page-user-refresh"><input id="topSearchInput" class="okb-top-order-search" type="text" aria-label="بحث أوردرات الداش بورد" placeholder="ابحث بالاسم أو الموبايل أو Ticket ID أو Barcode..."/><button data-okb-custom-button="b36" id="adminHardRefreshBtn" class="user-tag page-refresh-btn admin-hard-refresh-btn" type="button" onclick="hardRefreshAdmin(this)" style="display:none">⚡ Hard Refresh</button><button data-okb-custom-button="b37" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button><span class="user-tag okb-hidden-inline-identity"><span id="userNameInline">User</span> | <span id="userRoleInline">role</span></span><button data-okb-custom-button="b38" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div>
 </div>
 <form id="orderForm">
 <div class="form-grid">
@@ -1426,7 +1521,19 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
 <option value="cashier">Cashier</option>
       <option value="store_manager">Store Manager</option>
     </select>
-    <div id="editRoleBranchesWrap" class="hidden" style="margin-bottom:16px;padding:12px;background:var(--bg-soft);border:1px solid var(--border-color);border-radius:10px;">
+    <div id="editDailyLockPermissionWrap" class="hidden">
+  <label><input type="checkbox" id="editDailyLockPermission" disabled> صلاحية قفل وفتح اليومية</label>
+  <button type="button" id="saveDailyLockPermission" onclick="saveDailyLockPermission()" disabled>حفظ صلاحية اليومية</button>
+</div>
+<div id="editTreasuryBranchWrap" class="hidden">
+  <label for="editTreasuryBranch">خزنة الكاشير</label>
+  <select id="editTreasuryBranch" disabled>
+    <option value="">بدون تعيين خزنة</option><option value="المنصورة">المنصورة</option>
+    <option value="مدينة نصر">مدينة نصر</option><option value="اسكندرية">الإسكندرية</option><option value="طنطا">طنطا</option>
+  </select>
+  <button type="button" id="saveTreasuryBranch" onclick="saveTreasuryBranchAssignment()" disabled>حفظ تعيين الخزنة</button>
+</div>
+<div id="editRoleBranchesWrap" class="hidden" style="margin-bottom:16px;padding:12px;background:var(--bg-soft);border:1px solid var(--border-color);border-radius:10px;">
       <label style="font-size:12px;color:var(--text-muted);margin-bottom:8px;display:block;">🏪 الفرع/الفروع المُدارة</label>
       <div style="display:flex;flex-wrap:wrap;gap:14px;">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="edit-role-branch-cb" value="مدينة نصر"/> فرع مدينة نصر</label>
@@ -1874,7 +1981,7 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
 <div class="card">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
 <h1 id="branchPageTitle">📦 Dashboard — فرع</h1>
-<div class="page-user-refresh"><span class="user-tag okb-hidden-inline-identity"><span id="branchUserNameInline">User</span> | <span id="branchUserRoleInline">role</span></span><div class="app-refresh-back"><button data-okb-custom-button="b161" class="user-tag page-refresh-btn" type="button" onclick="hardRefreshBranch(this)">⚡ Hard Refresh</button><button data-okb-custom-button="b162" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button><button data-okb-custom-button="b163" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div></div>
+<div class="page-user-refresh"><span class="user-tag okb-hidden-inline-identity"><span id="branchUserNameInline">User</span> | <span id="branchUserRoleInline">role</span></span><div class="app-refresh-back okb-branch-top-search-actions"><input id="bTopSearchInput" class="okb-top-order-search barcode-search-input" type="text" aria-label="بحث أوردرات الفرع" placeholder="Scan / Search Barcode أو Ticket ID أو الاسم أو الموبايل..."/><button data-okb-custom-button="b161" class="user-tag page-refresh-btn" type="button" onclick="hardRefreshBranch(this)">⚡ Hard Refresh</button><button data-okb-custom-button="b162" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button><button data-okb-custom-button="b163" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div></div>
 </div>
 <form id="branchOrderForm">
 <div class="form-grid">
@@ -2155,6 +2262,14 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
   </div>
   <div class="card" style="margin-bottom:16px;">
     <div class="toolbar branches-treasury-toolbar">
+      <div class="date-filter-group">
+        <label for="treasuryDailyBranch">يومية الفرع</label>
+        <select id="treasuryDailyBranch">
+          <option value="المنصورة">المنصورة</option><option value="مدينة نصر">مدينة نصر</option>
+          <option value="اسكندرية">الإسكندرية</option><option value="طنطا">طنطا</option>
+        </select>
+        <button type="button" class="okb-stores-btn" onclick="openKhaznaPage(document.getElementById('treasuryDailyBranch').value,true)">فتح خزنة الفرع</button>
+      </div>
       <div class="date-filter-group"><label>من</label><input id="btFromDate" type="date"></div>
       <div class="date-filter-group"><label>إلى</label><input id="btToDate" type="date"></div>
       <select id="btBranchFilter" class="bt-compact-select" onchange="loadBranchesTreasury()"><option value="الكل">كل الفروع</option><option value="مدينة نصر">مدينة نصر</option><option value="اسكندرية">اسكندرية</option><option value="طنطا">طنطا</option><option value="المنصورة">المنصورة</option></select>
@@ -2625,6 +2740,10 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="js/page-navigation.js?v=20260917-branch-chat-back-v159"></script>
-<script src="js/main.v287.js?v=20261104-v359-settings-access"></script>
+<script src="js/main.v307.js?v=20261203-v457-final-release"></script>
+<script src="js/okb-theme-switcher.v360.js?v=20261108-v433-safe-theme-writes"></script>
+<script src="js/okb-abnormal-gold-selects.v411.js?v=20261106-v411"></script>
+<script>if(new URLSearchParams(location.search).get("okbPerf")==="1"){var okbP=document.createElement("script");okbP.src="js/okb-perf-diagnostics.v384.js?v=1";document.head.appendChild(okbP);}</script>
+<script>if(new URLSearchParams(location.search).get("okbPerf")==="1"){var okbPageP=document.createElement("script");okbPageP.src="js/okb-page-perf.v386.js?v=20261108-v429-safe-report-profiler";document.head.appendChild(okbPageP);}</script>
 </body>
 </html>

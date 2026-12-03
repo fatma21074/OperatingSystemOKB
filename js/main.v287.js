@@ -917,12 +917,19 @@ function renderActivityLogs(){
   const list=document.getElementById('activityLogList'); if(!list) return;
   document.getElementById('activityLogTotal').textContent=num(activityLogTotalCount);
   renderOnlineUsersCount();
-  document.getElementById('activityLogOrders').textContent=num(activityLogs.filter(x=>String(x.action_type||'').startsWith('order_')).length);
-  document.getElementById('activityLogKhazna').textContent=num(activityLogs.filter(x=>['daily_locked','daily_unlocked','order_collected'].includes(x.action_type)).length);
+  // v430: One read-only pass; same counters, without allocating two filtered arrays.
+  let orderActivityCount=0, khaznaActivityCount=0;
+  for(const activity of activityLogs){
+    const type=String(activity.action_type||'');
+    if(type.startsWith('order_'))orderActivityCount++;
+    if(type==='daily_locked'||type==='daily_unlocked'||type==='order_collected')khaznaActivityCount++;
+  }
+  document.getElementById('activityLogOrders').textContent=num(orderActivityCount);
+  document.getElementById('activityLogKhazna').textContent=num(khaznaActivityCount);
   if(!activityLogs.length){list.innerHTML='<div class="activity-log-empty">لا توجد حركات مطابقة للفلاتر الحالية</div>';renderActivityLogPagination();return;}
   const start=(activityLogPageNumber-1)*ACTIVITY_LOG_PAGE_SIZE;
   const pageRows=activityLogs.slice(start,start+ACTIVITY_LOG_PAGE_SIZE);
-  list.innerHTML=pageRows.map(x=>`<div class="activity-log-row"><div class="activity-log-action-icon">${activityIcon(x.action_type)}</div><div class="activity-log-user"><strong>${escapeHTML(x.user_name||'User')}</strong><small>${escapeHTML(x.username||'')} • ${escapeHTML(getRoleDisplayName(x.user_role)||x.user_role||'')}</small></div><div><span class="activity-log-tag">${escapeHTML(activityTypeLabel(x.action_type))}</span><div class="activity-log-meta" style="margin-top:5px">${escapeHTML(x.branch_name||'System')}</div></div><div class="activity-log-main"><strong>${escapeHTML(getActivityDisplayTitle(x))}</strong>${getActivityDisplayDetails(x)?`<small>${escapeHTML(getActivityDisplayDetails(x))}</small>`:''}</div><div class="activity-log-meta-wrap"><div class="activity-log-meta">${x.ticket_id?`<button class="activity-ticket-link" type="button" onclick="openActivityLogTicket('${encodeURIComponent(String(x.id))}')">Ticket: ${escapeHTML(x.ticket_id)}</button>`:'بدون Ticket'}</div><div class="activity-log-meta">${escapeHTML(x.customer_name||'')}</div></div><div class="activity-log-meta-wrap"><div class="activity-log-meta activity-log-time">${formatActivityTime(x.created_at)}</div></div></div>`).join('');
+  list.innerHTML=pageRows.map(x=>{const details=getActivityDisplayDetails(x);return `<div class="activity-log-row"><div class="activity-log-action-icon">${activityIcon(x.action_type)}</div><div class="activity-log-user"><strong>${escapeHTML(x.user_name||'User')}</strong><small>${escapeHTML(x.username||'')} • ${escapeHTML(getRoleDisplayName(x.user_role)||x.user_role||'')}</small></div><div><span class="activity-log-tag">${escapeHTML(activityTypeLabel(x.action_type))}</span><div class="activity-log-meta" style="margin-top:5px">${escapeHTML(x.branch_name||'System')}</div></div><div class="activity-log-main"><strong>${escapeHTML(getActivityDisplayTitle(x))}</strong>${details?`<small>${escapeHTML(details)}</small>`:''}</div><div class="activity-log-meta-wrap"><div class="activity-log-meta">${x.ticket_id?`<button class="activity-ticket-link" type="button" onclick="openActivityLogTicket('${encodeURIComponent(String(x.id))}')">Ticket: ${escapeHTML(x.ticket_id)}</button>`:'بدون Ticket'}</div><div class="activity-log-meta">${escapeHTML(x.customer_name||'')}</div></div><div class="activity-log-meta-wrap"><div class="activity-log-meta activity-log-time">${formatActivityTime(x.created_at)}</div></div></div>`;}).join('');
   renderActivityLogPagination();
 }
 
@@ -1048,8 +1055,9 @@ function buildProductReportData(){
     });
   });
   const all=[...map.values()];
-  const top=all.filter(r=>r.qtySold>0).sort((a,b)=>b.qtySold-a.qtySold||b.revenue-a.revenue).slice(0,10);
+  // v431: Both Top 10 and Total use the exact same ranking; sort once, reuse unchanged values.
   const total=all.filter(r=>r.qtySold>0).sort((a,b)=>b.qtySold-a.qtySold||b.revenue-a.revenue);
+  const top=total.slice(0,10);
   const signed=all.filter(r=>r.qtySigned>0).sort((a,b)=>b.qtySigned-a.qtySigned||b.signedRevenue-a.signedRevenue);
   const returned=all.map(r=>{ const moved=r.qtySold+r.qtyReturned+r.qtyCancelled; const reason=Object.entries(r.reasons).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—'; return {...r,returnReason:reason,returnRate:moved?r.qtyReturned/moved*100:0}; }).filter(r=>r.qtyReturned>0).sort((a,b)=>b.qtyReturned-a.qtyReturned||b.returnRate-a.returnRate).slice(0,10);
   const cancel=all.map(r=>{ const moved=r.qtySold+r.qtyReturned+r.qtyCancelled; const reason=Object.entries(r.cancelReasons).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—'; return {...r,cancelReason:reason,cancelRate:moved?r.qtyCancelled/moved*100:0}; }).filter(r=>r.qtyCancelled>0).sort((a,b)=>b.qtyCancelled-a.qtyCancelled||b.cancelRate-a.cancelRate).slice(0,10);
@@ -4227,6 +4235,7 @@ async function applyDateFilter() {
 async function resetDateFilter() {
   const range=setDashboardCurrentMonthRange();
   if (searchInput) searchInput.value = "";
+  syncOKBTopOrderSearch("searchInput", "topSearchInput");
   if (filterStatus) filterStatus.value = "الكل";
   if (filterEmployee) filterEmployee.value = "الكل";
   const shippingFilterEl = document.getElementById("filterShippingCompany");
@@ -5935,7 +5944,8 @@ async function exportOKBStoresReportExcel(){
 function hideAllPages() {
   ["ordersPage", "activityLogPage", "productReportsPage", "branchStockPage", "pendingPage", "okbStoresReportPage", "branchesTreasuryPage", "commissionPage", "analyticsPage", "shippingRankPage", "doctorRankPage", "branchRankPage", "usersPage", "branchsPage", "permissionPage", "branchPage", "khaznaPage", "chatPage", "subscriptionPage", "secretaryAuditPage", "financialAuditPage"].forEach(id => {
     const el = $(id);
-    if (el) el.classList.add("hidden");
+    // Avoid redundant class mutations on pages that are already hidden.
+    if (el && !el.classList.contains("hidden")) el.classList.add("hidden");
   });
   renderBranchFloatingSticky();
 }
@@ -5958,6 +5968,7 @@ async function showOrdersPage(options={}) {
     if(from)from.value=day;if(to)to.value=day;
     if(badge){badge.textContent=`📅 ${day} → ${day}`;badge.classList.add('visible');}
     if(searchInput)searchInput.value='';
+    syncOKBTopOrderSearch('searchInput','topSearchInput');
     if(filterEmployee)filterEmployee.value='الكل';
     const shipping=document.getElementById('filterShippingCompany');if(shipping)shipping.value='الكل';
     const doctor=document.getElementById('filterDoctor');if(doctor)doctor.value='الكل';
@@ -7248,6 +7259,7 @@ function renderStats(filtered) {
 }
 
 function renderOrders() {
+  syncOKBTopOrderSearch("searchInput", "topSearchInput");
   renderEmployeeFilter();
   renderDashboardShippingFilter();
   renderOrderDoctorFilters();
@@ -14156,6 +14168,7 @@ async function openBranchPage(branchName,options={}) {
   clearProductCart('branch');
   if(exactOrder){
     const search=document.getElementById('bSearchInput');if(search)search.value='';
+    syncOKBTopOrderSearch('bSearchInput','bTopSearchInput');
     ['bFilterStatus','bFilterEmployee','bFilterDoctor'].forEach(key=>{const el=document.getElementById(key);if(el){el.value='الكل';searchableOrderSelects.get(key)?.syncFromSelect();}});
     branchOrders=[exactOrder];
     await loadBranchDailyLocks();
@@ -14382,6 +14395,7 @@ function closeBranchShippingRankToBranch() {
 }
 
 function renderBranchOrders() {
+  syncOKBTopOrderSearch("bSearchInput", "bTopSearchInput");
   renderOrderDoctorFilters();
   const filtered = getBranchFilteredOrders();
 
@@ -14835,6 +14849,7 @@ async function applyBranchDateFilter() {
 async function resetBranchDateFilter() {
   const range=setBranchCurrentMonthRange();
   const search = document.getElementById('bSearchInput'); if (search) search.value = '';
+  syncOKBTopOrderSearch('bSearchInput','bTopSearchInput');
   const status = document.getElementById('bFilterStatus'); if (status) status.value = 'الكل';
   const employee = document.getElementById('bFilterEmployee'); if (employee) employee.value = 'الكل';
   const doctor=document.getElementById('bFilterDoctor');if(doctor)doctor.value='الكل';
@@ -21806,3 +21821,34 @@ function setMansouraBranchFormVisualLayout(enabled) {
 // Subscription access label refresh on account menu interaction (no polling).
 document.querySelector('.user-account-menu')?.addEventListener('click',okbUpdateSubscriptionAccess,true);
 document.querySelector('.user-account-menu')?.addEventListener('mouseenter',okbUpdateSubscriptionAccess);
+
+
+// v444: header search mirrors the original input; original search owns all business logic.
+function syncOKBTopOrderSearch(originalId, topId) {
+  const original = document.getElementById(originalId);
+  const top = document.getElementById(topId);
+  if (original && top && top.value !== original.value) top.value = original.value;
+}
+(function bindOKBTopOrderSearches() {
+  for (const [originalId, topId] of [['searchInput','topSearchInput'], ['bSearchInput','bTopSearchInput']]) {
+    const original = document.getElementById(originalId);
+    const top = document.getElementById(topId);
+    if (!original || !top) continue;
+    syncOKBTopOrderSearch(originalId, topId);
+    original.addEventListener('input', () => syncOKBTopOrderSearch(originalId, topId));
+    top.addEventListener('input', () => {
+      original.value = top.value;
+      original.dispatchEvent(new Event('input', {bubbles:true}));
+    });
+    top.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (original.value !== top.value) {
+        original.value = top.value;
+        original.dispatchEvent(new Event('input', {bubbles:true}));
+      }
+      original.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+    });
+  }
+})();
