@@ -74,15 +74,16 @@ async function run(){
     });
     await newer.evaluate(async()=>{await fetch('/api/fixture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({variant:'v458',table:'qa_change',args:{id:'qa-cashier',profile:{role:'cashier',active:true,version:'1',system_permissions:{dashboard:true,okb_stores:true,branch_tanta:true}}}})});});
     const cashier=await open('v458','?cashier=1');
-    await step('realtime_grant_revoke_and_role_subscription_rotation',async()=>{
+    await step('realtime_grant_revoke_on_fixed_account_channel',async()=>{
       const got=await cashier.evaluate(async()=>{
         const wait=async expected=>{
           for(let i=0;i<80;i++){if(expected())return;await new Promise(r=>setTimeout(r,50));}
-          throw Error('Fixture permission did not converge '+JSON.stringify({actor:currentUser?.role,v:currentPermissionSnapshot()?.version,feature:hasRoleFeature('subscription'),topics:okbPermissionChannels.map(x=>x.topic),errors:QA.errors,tail:QA.requests.filter(r=>r.table.includes('permission_sync')).slice(-6)}));
+          throw Error('Fixture permission did not converge '+JSON.stringify({actor:currentUser?.role,v:currentPermissionSnapshot()?.version,feature:hasRoleFeature('subscription'),topic:okbPermissionChannel?.topic,errors:QA.errors,tail:QA.requests.filter(r=>r.table.includes('permission_sync')).slice(-6)}));
         };
         const actor=currentUser.id;
         if(currentUserCanSeeOKBFilter('Returned'))throw Error('Cashier role filter restriction lost');
         const topic='okb:v458:user:'+actor;
+        const subscription=okbPermissionChannel;
         const set=async(profile,send=true)=>{
           await fetch('/api/fixture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
             variant:'v458',table:'qa_change',args:{id:actor,profile}
@@ -96,14 +97,17 @@ async function run(){
         const grantMs=Math.round(performance.now()-t);
         await set({version:'3',system_permissions:{dashboard:true,okb_stores:true,branch_tanta:true}});
         await wait(()=>!hasRoleFeature('subscription'));
-        await set({version:'4',role:'agent'});
-        await wait(()=>currentUser.role==='agent'&&okbPermissionChannels.some(x=>x.topic.endsWith('role:agent')));
-        const channels=okbPermissionChannels.map(x=>x.topic);
+        for(let i=0;i<20;i++){
+          const role=i%2?'cashier':'agent';
+          await set({version:String(4+i),role});
+          await wait(()=>currentUser.role===role&&rolePermissionsLiveReady());
+          if(okbPermissionChannel!==subscription)throw Error('Account channel changed with role');
+        }
+        const channels=QA.channels.filter(x=>x.name.startsWith('okb:v458:')).map(x=>x.name);
         const reads=QA.requests.slice(start).map(x=>x.table);
         return {grantMs,channels,fullMatrixReads:reads.filter(x=>x==='role_permissions').length};
       });
-      assert.equal(got.channels.length,2);
-      assert.ok(got.channels.some(x=>x.endsWith('role:agent')));
+      assert.deepEqual(got.channels,['okb:v458:user:qa-cashier']);
       assert.equal(got.fullMatrixReads,0);return got;
     });
     await step('reconnect_hidden_event_and_teardown',async()=>{
@@ -123,7 +127,7 @@ async function run(){
         const recovery=hidden();
         delete document.visibilityState;
         stopRolePermissionsSync();
-        return {offlineReady,recovery,permissionChannels:okbPermissionChannels.length,
+        return {offlineReady,recovery,permissionChannels:Number(Boolean(okbPermissionChannel)),
           liveChannels:QA.channels.filter(x=>x.name.startsWith('okb:v458:')).length};
       });
       assert.equal(got.offlineReady,false);assert.ok(got.recovery>=1);

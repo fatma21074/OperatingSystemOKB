@@ -32,7 +32,13 @@ begin
   values (p_kind,p_subject)
   on conflict (kind,subject) do update set revision=revisions.revision+1;
   begin
-    perform realtime.send('{}'::jsonb,'permission_changed','okb:v458:'||p_kind||':'||p_subject,true);
+    if p_kind = 'role' then
+      perform realtime.send('{}'::jsonb,'permission_changed','okb:v458:user:'||u.id::text,true)
+      from public."user" u
+      where u.active is true and private.okb_v458_role_key(u.role)=p_subject;
+    else
+      perform realtime.send('{}'::jsonb,'permission_changed','okb:v458:user:'||p_subject,true);
+    end if;
   exception when others then
     raise warning 'OKB v458 permission notification unavailable (%)', SQLSTATE;
   end;
@@ -42,6 +48,11 @@ $$;
 create function private.okb_v458_user_revision() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Serialize audience changes with role broadcasts. After the lock, fan-out
+  -- sees the latest committed audience under the API's READ COMMITTED isolation.
+  if tg_op in ('INSERT','DELETE') or (old.id,old.role,old.active) is distinct from (new.id,new.role,new.active) then
+    perform pg_advisory_xact_lock(458,1);
+  end if;
   if tg_op='DELETE' then
     perform private.okb_v458_bump('user',old.id::text);
   elsif tg_op='INSERT' then
@@ -64,6 +75,7 @@ begin
   if tg_op='UPDATE' and before_key=after_key and old.permissions is not distinct from new.permissions then
     return null;
   end if;
+  perform pg_advisory_xact_lock(458,1);
   if before_key is not null and before_key is distinct from after_key then
     perform private.okb_v458_bump('role',before_key);
   end if;
@@ -95,27 +107,25 @@ create trigger okb_v458_role_revision after insert or delete or update of role,p
 create trigger okb_v458_cashier_revision after insert or update or delete
   on private.okb_treasury_v4_cashiers for each row execute function private.okb_v458_cashier_revision();
 
--- Authorization uses the current database profile, including for older JWTs.
--- Keep the self topic available to deliver account deactivation without disclosing its payload.
+-- Keep the self topic available to deliver account deactivation. Notifications
+-- contain no data, and the RPC enforces the current active status separately.
 create function private.okb_v458_accept_topic(p_topic text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select auth.uid() is not null and (
-    p_topic='okb:v458:user:'||auth.uid()::text or exists(
-      select 1 from public."user" u where u.id=auth.uid() and u.active is true
-      and p_topic='okb:v458:role:'||private.okb_v458_role_key(u.role)
-    )
-  );
+  select auth.uid() is not null and p_topic='okb:v458:user:'||auth.uid()::text;
 $$;
 
 create policy okb_v458_permission_broadcast_read on realtime.messages for select
   to authenticated using (extension='broadcast' and private.okb_v458_accept_topic(realtime.topic()));
 create policy okb_v458_permission_broadcast_scope on realtime.messages as restrictive for select
   to authenticated using (
-    coalesce(realtime.topic(),topic,'') not like 'okb:v458:%'
-    or (extension='broadcast' and private.okb_v458_accept_topic(coalesce(realtime.topic(),topic)))
+    (coalesce(realtime.topic(),'') not like 'okb:v458:%' and coalesce(topic,'') not like 'okb:v458:%')
+    or (extension='broadcast' and private.okb_v458_accept_topic(topic)
+        and coalesce(realtime.topic(),topic)=topic)
   );
 create policy okb_v458_permission_broadcast_server_only on realtime.messages as restrictive for insert
-  to authenticated with check (coalesce(realtime.topic(),topic,'') not like 'okb:v458:%');
+  to authenticated with check (
+    coalesce(realtime.topic(),'') not like 'okb:v458:%' and coalesce(topic,'') not like 'okb:v458:%'
+  );
 
 create function private.okb_v458_permission_snapshot(p_version text,p_profile_tag text) returns jsonb
 language sql stable security definer set search_path = '' as $$

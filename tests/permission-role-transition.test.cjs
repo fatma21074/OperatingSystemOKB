@@ -10,13 +10,11 @@ const lifecycle = source.slice(source.indexOf('function rolePermissionsLiveReady
 function transport() {
   const channels = new Map();
   const events = [];
-  const leaves = [];
   const client = {
     realtime:{isConnected:()=>true},
     channel(topic, options) {
       assert.equal(options.config.private, true);
       assert.ok(!channels.has(topic), `Attempted to reuse a subscribed topic ${topic}`);
-      assert.ok(channels.size < 2, 'Replacement attempted before the old topic left');
       const channel = {
         topic, state:'closed',
         on(_type, _filter, callback) { this.broadcast = callback; return this; },
@@ -26,16 +24,14 @@ function transport() {
       events.push(`join:${topic}`);
       return channel;
     },
-    removeChannel(channel) {
+    async removeChannel(channel) {
       events.push(`leave:${channel.topic}`);
-      return new Promise(resolve=>leaves.push(()=>{
-        channels.delete(channel.topic);
-        channel.state = 'closed';
-        resolve('ok');
-      }));
+      channels.delete(channel.topic);
+      channel.state = 'closed';
+      return 'ok';
     }
   };
-  return {client,channels,events,leaves};
+  return {client,channels,events};
 }
 
 function app(stream) {
@@ -45,10 +41,9 @@ function app(stream) {
     let rolePermissionsSyncTimer = true;
     let rolePermissionsSyncGeneration = 0;
     let rolePermissionsWasLive = false;
-    let okbPermissionChannels = [];
+    let okbPermissionChannel = null;
     let okbPermissionEventGeneration = 0;
     let recoveryReads = 0;
-    const okbPermissionChannelLeaves = new WeakMap();
     const currentPermissionSnapshot = () => snapshot;
     function notifyRolePermissionsRealtimeReady() {
       if (rolePermissionsLiveReady() && !rolePermissionsWasLive) {
@@ -61,53 +56,43 @@ function app(stream) {
     setupPermissionVersionChannels();`, state);
   return code => vm.runInContext(code, state);
 }
-const settle = () => new Promise(resolve=>setImmediate(resolve));
 const account = 'okb:v458:user:employee';
-const cashier = 'okb:v458:role:cashier';
-const secretary = 'okb:v458:role:secretary';
 
-test('the replacement joins after leaving the original role, with a catch-up read', async()=>{
+test('20 role changes keep the same private account subscription', ()=>{
   const stream = transport();
   const run = app(stream);
   const userChannel = stream.channels.get(account);
-  const oldRole = stream.channels.get(cashier);
-  run("snapshot = {...snapshot,role:'secretary'}; setupPermissionVersionChannels();");
-  assert.equal(run('rolePermissionsLiveReady()'),false);
-  assert.equal(stream.channels.has(secretary),false);
-  oldRole.broadcast();
-  assert.equal(run('okbPermissionEventGeneration'),0);
-  stream.leaves.shift()();
-  await settle();
-  assert.deepEqual([...stream.channels.keys()],[account,secretary]);
+  for(let i=0;i<20;i++) {
+    run(`snapshot = {...snapshot,role:'${i%2?'cashier':'secretary'}'}; setupPermissionVersionChannels();`);
+    assert.equal(run('rolePermissionsLiveReady()'),true);
+    userChannel.broadcast();
+  }
+  assert.deepEqual([...stream.channels.keys()],[account]);
   assert.equal(stream.channels.get(account),userChannel);
-  assert.equal(run('rolePermissionsLiveReady()'),true);
-  assert.equal(run('recoveryReads'),2);
-  stream.channels.get(secretary).broadcast();
+  assert.equal(run('recoveryReads'),1);
+  assert.equal(run('okbPermissionEventGeneration'),20);
+  assert.deepEqual(stream.events,[`join:${account}`]);
+});
+
+test('switching accounts discards events from the old private channel', ()=>{
+  const stream = transport();
+  const run = app(stream);
+  const old = stream.channels.get(account);
+  run("snapshot = {...snapshot,actor:'peer'}; setupPermissionVersionChannels();");
+  assert.deepEqual([...stream.channels.keys()],['okb:v458:user:peer']);
+  old.broadcast();
+  assert.equal(run('okbPermissionEventGeneration'),0);
+  stream.channels.get('okb:v458:user:peer').broadcast();
   assert.equal(run('okbPermissionEventGeneration'),1);
-  run('setupPermissionVersionChannels(); setupPermissionVersionChannels();');
-  assert.equal(stream.events.length,4);
-});
-
-test('rapid A → B → A does not reuse the closing instance or join a stale role', async()=>{
-  const stream = transport();
-  const run = app(stream);
-  const oldRole = stream.channels.get(cashier);
-  run("snapshot = {...snapshot,role:'secretary'}; setupPermissionVersionChannels();");
-  run("snapshot = {...snapshot,role:'cashier'}; setupPermissionVersionChannels();");
-  stream.leaves.shift()();
-  await settle();
-  assert.notEqual(stream.channels.get(cashier),oldRole);
-  assert.equal(stream.channels.has(secretary),false);
   assert.equal(run('rolePermissionsLiveReady()'),true);
 });
 
-test('logout prevents a pending role join after the old leaves finish', async()=>{
+test('logout removes the subscription and ignores an in-flight notification', ()=>{
   const stream = transport();
   const run = app(stream);
-  run("snapshot = {...snapshot,role:'secretary'}; setupPermissionVersionChannels();");
+  const old = stream.channels.get(account);
   run('rolePermissionsSyncGeneration++; stopPermissionVersionChannels();');
-  for (const complete of stream.leaves) complete();
-  await settle();
+  old.broadcast();
   assert.deepEqual([...stream.channels.keys()],[]);
-  assert.ok(!stream.events.includes(`join:${secretary}`));
+  assert.equal(run('okbPermissionEventGeneration'),0);
 });

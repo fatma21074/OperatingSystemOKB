@@ -2271,8 +2271,7 @@ function getDefaultRolePermissions(role) {
 // Scoped permission state is never read from storage or from another session.
 let okbPermissionSnapshot = null;
 let okbPermissionLegacyClient = null;
-let okbPermissionChannels = [];
-const okbPermissionChannelLeaves = new WeakMap();
+let okbPermissionChannel = null;
 let okbPermissionEventGeneration = 0;
 let okbRoleCatalogRead = null;
 
@@ -2403,68 +2402,41 @@ function rolePermissionsLiveReady() {
   const connected = typeof supabaseClient?.realtime?.isConnected !== 'function' ||
     supabaseClient.realtime.isConnected();
   if (currentPermissionSnapshot()) {
-    return connected && okbPermissionChannels.length === 2 &&
-      okbPermissionChannels.every(entry => entry.channel?.state === 'joined' && entry.ready);
+    return connected && okbPermissionChannel?.channel.state === 'joined' && okbPermissionChannel.ready;
   }
   return connected && rolePermissionsRealtimeChannel?.state === 'joined' &&
     liveBusinessSyncChannel?.state === 'joined';
 }
 
-function leavePermissionVersionChannel({client, channel}) {
-  if (!channel) return;
-  const previous = okbPermissionChannelLeaves.get(client);
-  const leave = client.removeChannel(channel);
-  const pending = Promise.allSettled([previous, leave]);
-  okbPermissionChannelLeaves.set(client, pending);
-  void pending.then(() => {
-    if (okbPermissionChannelLeaves.get(client) === pending) okbPermissionChannelLeaves.delete(client);
-  });
-}
-
 function stopPermissionVersionChannels() {
-  const subscriptions = okbPermissionChannels;
-  okbPermissionChannels = [];
-  for (const entry of subscriptions) leavePermissionVersionChannel(entry);
+  const entry = okbPermissionChannel;
+  okbPermissionChannel = null;
+  if (entry) void entry.client.removeChannel(entry.channel);
 }
 
 function setupPermissionVersionChannels() {
   const snapshot = currentPermissionSnapshot();
   if (!snapshot || !rolePermissionsSyncTimer || !snapshot.client?.channel) return;
-  const topics = ['okb:v458:user:' + snapshot.actor, 'okb:v458:role:' + snapshot.role];
-  if (okbPermissionChannels.length === topics.length &&
-      okbPermissionChannels.every((entry, i) => entry.client === snapshot.client && entry.topic === topics[i])) return;
+  const {client,actor} = snapshot;
+  const topic = 'okb:v458:user:' + actor;
+  if (okbPermissionChannel?.client === client && okbPermissionChannel.topic === topic) return;
+  stopPermissionVersionChannels();
   rolePermissionsWasLive = false;
   const generation = rolePermissionsSyncGeneration;
-  const previous = okbPermissionChannels;
-  okbPermissionChannels = topics.map(topic => previous.find(entry => entry.client === snapshot.client &&
-    entry.topic === topic) || {
-    client:snapshot.client, topic, ready:false, channel:null
+  const channel = client.channel(topic, {config:{private:true}});
+  const entry = {client,topic,channel,ready:false};
+  okbPermissionChannel = entry;
+  const isCurrent = () => rolePermissionsSyncGeneration === generation && okbPermissionChannel === entry;
+  channel.on('broadcast', {event:'permission_changed'}, () => {
+    if (!isCurrent()) return;
+    okbPermissionEventGeneration++;
+    requestScheduledRolePermissionsSync({event:true,forceRender:true});
+  }).subscribe(status => {
+    if (!isCurrent()) return;
+    entry.ready = status === 'SUBSCRIBED';
+    if (entry.ready) notifyRolePermissionsRealtimeReady();
+    else rolePermissionsWasLive = false;
   });
-  for (const entry of previous) {
-    if (!okbPermissionChannels.includes(entry)) leavePermissionVersionChannel(entry);
-  }
-  for (const entry of okbPermissionChannels) {
-    if (previous.includes(entry)) continue;
-    const isCurrent = () => rolePermissionsSyncGeneration === generation && okbPermissionChannels.includes(entry);
-    const subscribe = () => {
-      if (!isCurrent()) return;
-      entry.channel = entry.client.channel(entry.topic, {config:{private:true}});
-      entry.channel.on('broadcast', {event:'permission_changed'}, () => {
-        if (!isCurrent()) return;
-        okbPermissionEventGeneration++;
-        requestScheduledRolePermissionsSync({event:true,forceRender:true});
-      }).subscribe(status => {
-        if (!isCurrent()) return;
-        entry.ready = status === 'SUBSCRIBED';
-        if (entry.ready) notifyRolePermissionsRealtimeReady();
-        else rolePermissionsWasLive = false;
-      });
-    };
-    // Let Realtime finish leaving the old topic before joining its replacement.
-    const pending = okbPermissionChannelLeaves.get(entry.client);
-    if (pending) void pending.then(subscribe);
-    else subscribe();
-  }
 }
 
 function requestScheduledRolePermissionsSync({event=false,forceRender=false}={}) {

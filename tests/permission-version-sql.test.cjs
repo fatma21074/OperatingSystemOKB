@@ -7,6 +7,8 @@ const {PGlite} = require(process.env.OKB_PGLITE_MODULE || '@electric-sql/pglite'
 const admin = '00000000-0000-4000-8000-000000000001';
 const cashier = '00000000-0000-4000-8000-000000000002';
 const other = '00000000-0000-4000-8000-000000000003';
+const peer = '00000000-0000-4000-8000-000000000004';
+const inactive = '00000000-0000-4000-8000-000000000005';
 const bytes = value => Buffer.byteLength(JSON.stringify(value));
 const read = (...parts) => readFileSync(join(__dirname,'..',...parts),'utf8').replace(/^\uFEFF/,'');
 
@@ -69,7 +71,9 @@ test('v458 SQL validates self, revisions, notification scope, rollback and treas
       (id,name,username,role,active,managed_branches,system_permissions)
       values ($1,'Fixture admin','qa-admin','admin',true,'[]','{}'),
       ($2,'Fixture cashier','qa-cashier','cashier',true,'["المنصورة"]','{"btn_khazna_lock":true}'),
-      ($3,'Fixture other','qa-other','agent',true,'["طنطا"]','{"agent_fixture":true}')`,[admin,cashier,other]);
+      ($3,'Fixture other','qa-other','agent',true,'["طنطا"]','{"agent_fixture":true}'),
+      ($4,'Fixture peer','qa-peer','cashier',true,'["طنطا"]','{}'),
+      ($5,'Fixture inactive','qa-inactive','cashier',false,'[]','{}')`,[admin,cashier,other,peer,inactive]);
     const roles = ['admin','cashier','agent','manager','executive_assistant','secretary','store_manager',
       'account_manager','account_supervisor','chief_financial_officer','doctor','fixture_custom','fixture_custom_two'];
     const featureFixture = Object.fromEntries(Array.from({length:84},(_,i)=>['fixture_feature_'+i,i%2===0]));
@@ -131,9 +135,31 @@ test('v458 SQL validates self, revisions, notification scope, rollback and treas
     assert.equal(current.profile.system_permissions.agent_fixture,true);
     current=await mutate('update public."user" set system_permissions=system_permissions-$1 where id=$2',
       ['agent_fixture',cashier],current);
+    await runAs(null);
+    await db.exec('truncate realtime.messages');
     current=await mutate('update public.role_permissions set permissions=permissions||$1::jsonb where role=$2',
       [JSON.stringify({fixture_feature_0:false}),'cashier'],current);
     assert.equal(current.role_permissions.fixture_feature_0,false);
+    await runAs(null);
+    const sent=(await db.query('select topic,event,payload from realtime.messages order by topic')).rows;
+    assert.deepEqual(sent,[cashier,peer].map(id=>({topic:'okb:v458:user:'+id,event:'permission_changed',payload:{}})));
+    await db.exec("update public.role_permissions set permissions=permissions where role='cashier'");
+    assert.equal(await countSignals(),2);
+    await db.exec("insert into realtime.messages values ('okb:v458:role:cashier','broadcast','permission_changed','{}'),('legacy-public','broadcast','fixture','{}')");
+    await runAs(cashier);
+    await db.query("select set_config('realtime.topic',$1,false)",['okb:v458:user:'+cashier]);
+    assert.deepEqual((await db.query('select topic from realtime.messages')).rows,[{topic:'okb:v458:user:'+cashier}]);
+    await db.query("select set_config('realtime.topic','okb:v458:role:cashier',false)");
+    assert.equal(await countSignals(),0);
+    await db.query("select set_config('realtime.topic','legacy-public',false)");
+    assert.deepEqual((await db.query('select topic from realtime.messages')).rows,[{topic:'legacy-public'}]);
+    await assert.rejects(db.query("insert into realtime.messages values($1,'broadcast','permission_changed','{}')",['okb:v458:user:'+cashier]),{code:'42501'});
+    await db.query("select set_config('realtime.topic','',false)");
+    await runAs(null);
+    const fresh='00000000-0000-4000-8000-000000000006';
+    await db.query('insert into public."user"(id,role,active) values ($1,$2,true)',[fresh,'cashier']);
+    await db.query('delete from public."user" where id=$1',[fresh]);
+    assert.equal(Number((await db.query('select count(*) from realtime.messages where topic=$1',['okb:v458:user:'+fresh])).rows[0].count),2);
     current=await mutate('delete from public.role_permissions where role=$1',['cashier'],current);
     assert.deepEqual(current.role_permissions,{});
     current=await mutate('insert into public.role_permissions values($1,$2)',['cashier',featureFixture],current);
