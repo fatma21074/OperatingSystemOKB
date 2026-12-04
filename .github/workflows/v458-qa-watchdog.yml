@@ -1,0 +1,38 @@
+name: v458 temporary QA deletion guard
+
+on:
+  push:
+    branches: ['v458-qa-watchdog-*']
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    if: github.event.head_commit.message != 'Arm v458 temporary QA cleanup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Kill synthetic test runner and verify cleanup
+        run: python3 -B .github/scripts/watchdog.py dry-run
+
+  watch-branch:
+    if: github.event.head_commit.message == 'Arm v458 temporary QA cleanup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    environment: okb-v458-temporary-qa-guard
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Arm deletion guard
+        env:
+          SUPABASE_QA_CLEANUP_TOKEN: ${{ secrets.SUPABASE_QA_CLEANUP_TOKEN }}
+        run: python3 -B .github/scripts/watchdog.py arm
+      - name: Delete and verify before the approved deadline
+        env:
+          SUPABASE_QA_CLEANUP_TOKEN: ${{ secrets.SUPABASE_QA_CLEANUP_TOKEN }}
+        run: python3 -B .github/scripts/watchdog.py watch
