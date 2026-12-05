@@ -2122,9 +2122,7 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'settings_page', label:'Settings — المنتجات والدكاترة والشحن', group:'Settings' },
   { key:'users', label:'Users', group:'Settings' },
   { key:'daily_report', label:'Daily Report', group:'Settings' },
-  { key:'chat', label:'Chat', group:'Settings' },
   { key:'activity_log', label:'Activity Log', group:'Main' },
-  { key:'secretary_audit', label:'🛡️ Secretary Audit', group:'Main' },
   { key:'product_reports', label:'Product Reports', group:'Main' },
   { key:'btn_dashboard_export', label:'⬇ Export', group:'Dashboard — Export' },
   { key:'btn_dashboard_export_details', label:'Details', group:'Dashboard — Export' },
@@ -2144,8 +2142,7 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'btn_delete_collection_proof', label:'🖼️ حذف إثبات التحصيل', group:'الخزنة — تحكم' },
   { key:'btn_khazna_summary', label:'📊 Summary Report', group:'الخزنة — تقارير' },
   { key:'btn_khazna_print_report', label:'🖨️ طباعة التقرير', group:'الخزنة — تقارير' },
-  { key:'btn_financial_audit_main', label:'🛡️ Financial Audit (رئيسي)', group:'الخزنة — تقارير' },
-  { key:'btn_khazna_financial_audit', label:'🛡️ Financial Audit (خزنة)', group:'الخزنة — تقارير' },
+  { key:'btn_branch_khazna', label:'🏦 عرض صفحة الخزنة', group:'الخزنة — تقارير' },
   { key:'btn_order_collect', label:'$ تحصيل', group:'الأوردر — تحصيل' },
   { key:'btn_order_print', label:'🖨️ طباعة الأوردر', group:'الأوردر — طباعة وإلغاء' },
   { key:'btn_order_cancel', label:'إلغاء الأوردر', group:'الأوردر — طباعة وإلغاء' },
@@ -2155,6 +2152,10 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'commission_settings_room', label:'غرفة العمولات', group:'Commission 🚩' },
   { key:'btn_commission_approve', label:'اعتماد العمولة 🔒', group:'Commission 🚩' },
 ];
+const HIDDEN_PERMISSION_FEATURES = new Set([
+  'chat','secretary_audit','btn_financial_audit_main','btn_khazna_financial_audit'
+]);
+const TREASURY_VIEW_APPROVAL = '__okb_khazna_view_approved_v2';
 const ROLE_BRANCH_FEATURES = {
   'مدينة نصر':'branch_nasr',
   'اسكندرية':'branch_alex',
@@ -2191,7 +2192,8 @@ function canonicalPermissionRole(role) {
 function getDefaultRolePermissions(role) {
   const key = canonicalPermissionRole(role);
   const isCustomRole = !BUILTIN_PERMISSION_ROLE_KEYS.has(key) && key !== 'admin';
-  if (isCustomRole) return Object.fromEntries(ROLE_PERMISSION_FEATURES.map(feature => [feature.key, false]));
+  if (isCustomRole) return Object.fromEntries(ROLE_PERMISSION_FEATURES.map(feature =>
+    [feature.key,feature.key==='btn_branch_khazna' && key==='chief_financial_officer']));
   const operation = key === 'manager';
   const accounting = key === 'account_manager' || key === 'account_supervisor';
   const branchRole = key === 'store_manager' || key === 'cashier';
@@ -2248,6 +2250,7 @@ function getDefaultRolePermissions(role) {
     btn_delete_collection_proof:accounting || key === 'cashier',
     btn_khazna_summary:accounting || key === 'cashier',
     btn_khazna_print_report:accounting || key === 'cashier',
+    btn_branch_khazna:key === 'cashier' || key === 'chief_financial_officer',
     btn_financial_audit_main:false,
     btn_khazna_financial_audit:false,
     btn_branch_shipping_rank:operation,
@@ -2263,11 +2266,17 @@ function getDefaultRolePermissions(role) {
 
 function getPermissionsForRole(role) {
   const key = canonicalPermissionRole(role);
-  return { ...getDefaultRolePermissions(key), ...(rolePermissionsByRole[key] || {}) };
+  const saved=rolePermissionsByRole[key] || {};
+  return { ...getDefaultRolePermissions(key), ...saved, btn_branch_khazna:getTreasuryRoleGrant(key,saved) };
+}
+
+function getTreasuryRoleGrant(role, saved) {
+  return saved?.[TREASURY_VIEW_APPROVAL]===true && typeof saved.btn_branch_khazna==='boolean'
+    ? saved.btn_branch_khazna : ['cashier','chief_financial_officer'].includes(role);
 }
 
 function hasRoleFeature(feature) {
-  if(feature==='branches_treasury') return isGlobalTreasuryRole();
+  if(feature==='branches_treasury') return isGlobalTreasuryRole() && hasRoleFeature('btn_branch_khazna');
   if(feature==='chat') return false; // v300: Chat retired for all roles; no DB changes.
   if (!currentUser) return false;
   if (isAdmin()) return true;
@@ -2276,6 +2285,13 @@ function hasRoleFeature(feature) {
     try { userPermissions = JSON.parse(userPermissions); } catch (e) { userPermissions = null; }
   }
   const rolePermissions=getPermissionsForRole(currentUser.role);
+  if(feature==='btn_branch_khazna'){
+    const key=canonicalPermissionRole(currentUser.role),saved=rolePermissionsByRole[key];
+    const roleGrant=saved?.[TREASURY_VIEW_APPROVAL]===true ? saved[feature] : undefined;
+    const userGrant=userPermissions?.[TREASURY_VIEW_APPROVAL]===true ? userPermissions[feature] : undefined;
+    return userGrant===true || (typeof roleGrant==='boolean'
+      ? roleGrant : rolePermissions[feature]===true && userGrant!==false);
+  }
   const roleAllowed=Boolean(rolePermissions[feature]);
   if(feature==='okb_stores'&&Boolean(rolePermissions.commission))return true;
   if(feature==='commission')return roleAllowed;
@@ -2352,6 +2368,7 @@ function stopRolePermissionsSync() {
 }
 
 function currentPageStillAllowed() {
+  if(isLivePageVisible('khaznaPage') && !canViewKhazna()) return false;
   const financialAuditPage=document.getElementById('financialAuditPage');
   if(financialAuditPage && !financialAuditPage.classList.contains('hidden') && !canAccessCurrentFinancialAudit()) return false;
   const settingsPage=document.getElementById('branchsPage');
@@ -2504,6 +2521,7 @@ async function syncCurrentUserPermissions({forceRender=false}={}) {
     if(!profile||profile.active===false){handleOkbSessionExpiry(new Error('الحساب غير متاح أو تم إيقافه'));return false;}
     const previous=currentUser;
     const previousPermissions=JSON.stringify(getPermissionsForRole(previous.role));
+    const previousTreasuryAccess=treasuryViewAccessKey();
     const before=JSON.stringify([previous.role,previous.managed_branches,previous.system_permissions]);
     const refreshed=await loadRolePermissions({fresh:true,throwOnError:true});
     if(!refreshed||currentUser!==previous)return false;
@@ -2515,6 +2533,12 @@ async function syncCurrentUserPermissions({forceRender=false}={}) {
     // Keep the same object on an unchanged poll: report loads use its identity
     // to reject responses from an older login or an earlier permission scope.
     if(changed||profileChanged){currentUser=nextUser;sessionStorage.setItem('okb_current_user',JSON.stringify(currentUser));}
+    const treasuryAccessChanged=previousTreasuryAccess!==treasuryViewAccessKey();
+    if(treasuryAccessChanged){
+      treasuryScopeRead=null;
+      treasuryScope=null;
+      void loadTreasuryScope();
+    }
     if(changed||profileChanged||forceRender){
       setupUserView();
       renderUnifiedOrderFilterSelects();
@@ -2524,7 +2548,9 @@ async function syncCurrentUserPermissions({forceRender=false}={}) {
       }
       const branchClosed=(isLivePageVisible('branchPage')||isLivePageVisible('khaznaPage'))&&(!canOpenPermissionBranch(currentBranchName)||!canAccessBranch(currentBranchName));
       const commissionClosed=isLivePageVisible('commissionPage')&&!hasRoleFeature('commission');
-      if(!currentPageStillAllowed()||branchClosed||commissionClosed||(changed&&!isAdmin()&&!isLivePageVisible('usersPage'))){
+      const keepOpenBranch=treasuryAccessChanged&&isLivePageVisible('branchPage');
+      if(!currentPageStillAllowed()||branchClosed||commissionClosed||
+        (changed&&!isAdmin()&&!isLivePageVisible('usersPage')&&!keepOpenBranch)){
         hideAllPages();await showInitialPermittedPage();
       }else{
         if(isLivePageVisible('ordersPage'))renderOrders();
@@ -2908,6 +2934,7 @@ function startTreasuryRealtimeSync() {
   let subscribed = false;
   channel.on('postgres_changes', {event:'*', schema:'public', table:'okb_treasury_v4_events'}, payload => {
     if (!isCurrent()) return;
+    if (handleTreasuryViewPermissionSignal(payload?.new?.branch,actorId)) return;
     if (payload?.new?.branch !== '@treasury-permissions') {
       scheduleKhaznaLockSync(payload);
       return;
@@ -2925,6 +2952,12 @@ function startTreasuryRealtimeSync() {
     if (subscribed) scheduleKhaznaLockSync();
     subscribed = true;
   });
+}
+
+function handleTreasuryViewPermissionSignal(branch,actorId) {
+  if (!String(branch||'').startsWith('@khazna-view:')) return false;
+  if (branch==='@khazna-view:'+actorId) requestScheduledRolePermissionsSync({event:true,forceRender:true});
+  return true;
 }
 
 function startLiveBusinessSync() {
@@ -3527,13 +3560,27 @@ async function saveRolePermissions() {
   if (!isAdmin()) return;
   const role = document.getElementById('permissionRoleSelect')?.value;
   if (!role) return;
-  const permissions = {};
-  document.querySelectorAll('#permissionFeaturesGrid [data-permission-feature]').forEach(input => {
-    permissions[input.dataset.permissionFeature] = input.checked;
-  });
   const previousRoleMeta=rolePermissionsByRole[role]||{};
+  const permissions = {};
+  let treasuryGrantChanged=false;
+  document.querySelectorAll('#permissionFeaturesGrid [data-permission-feature]').forEach(input => {
+    const key=input.dataset.permissionFeature;
+    if (key==='btn_branch_khazna') {
+      if (input.checked!==input.defaultChecked) {
+        treasuryGrantChanged=true;
+        permissions[key]=input.checked;
+        permissions[TREASURY_VIEW_APPROVAL]=true;
+      } else {
+        if (Object.hasOwn(previousRoleMeta,key)) permissions[key]=previousRoleMeta[key];
+        if (Object.hasOwn(previousRoleMeta,TREASURY_VIEW_APPROVAL))
+          permissions[TREASURY_VIEW_APPROVAL]=previousRoleMeta[TREASURY_VIEW_APPROVAL];
+      }
+    } else permissions[key]=input.checked;
+  });
   Object.entries(previousRoleMeta).forEach(([key,value]) => {
-    if (key.startsWith(OKB_FILTER_PERMISSION_PREFIX) && !Object.prototype.hasOwnProperty.call(permissions,key)) permissions[key]=value;
+    if ((key.startsWith(OKB_FILTER_PERMISSION_PREFIX) || HIDDEN_PERMISSION_FEATURES.has(key) ||
+        key==='__okb_khazna_view_approved') &&
+        !Object.prototype.hasOwnProperty.call(permissions,key)) permissions[key]=value;
   });
   if(previousRoleMeta.__custom_role){permissions.__custom_role=true;permissions.__role_label=previousRoleMeta.__role_label||role;}
   const status = document.getElementById('permissionSaveStatus');
@@ -3544,12 +3591,23 @@ async function saveRolePermissions() {
     updated_at: new Date().toISOString(),
     updated_by: currentUser?.username || currentUser?.name || 'admin'
   };
-  const { error } = await supabaseClient.from('role_permissions').upsert(payload, { onConflict:'role' });
+  const result=treasuryGrantChanged
+    ? await supabaseClient.rpc('okb_save_khazna_role_permissions',{
+      p_role:role,p_permissions:permissions,p_updated_at:payload.updated_at
+    })
+    : await supabaseClient.from('role_permissions').upsert(payload, { onConflict:'role' });
+  const error=result.error || (treasuryGrantChanged && result.data!==true
+    ? new Error('الخادم لم يؤكد حفظ صلاحية عرض الخزنة.') : null);
   if (error) {
     if (status) { status.textContent = 'تعذر الحفظ'; status.className='permission-save-error'; }
-    alert('تعذر حفظ الصلاحيات في Supabase: ' + error.message);
+    alert(treasuryGrantChanged && ['PGRST202','42883'].includes(error.code)
+      ? 'صلاحية عرض الخزنة لم تُحفظ. تحديث الصلاحية غير مفعّل على الخادم بعد.'
+      : 'تعذر حفظ الصلاحيات في Supabase: ' + error.message);
     return;
   }
+  const treasuryCheckbox=document.querySelector('#permissionFeaturesGrid [data-permission-feature="btn_branch_khazna"]');
+  if (treasuryGrantChanged && treasuryCheckbox && document.getElementById('permissionRoleSelect')?.value===role)
+    treasuryCheckbox.defaultChecked=permissions.btn_branch_khazna;
   rolePermissionsByRole[role] = permissions;
   rolePermissionsTableReady = true;
   try { localStorage.setItem('okb_role_permissions_cache', JSON.stringify(rolePermissionsByRole)); } catch (e) {}
@@ -3593,8 +3651,17 @@ function canManageKhaznaAndTransfer() { return hasButtonPermission('btn_branch_t
 function isGlobalTreasuryRole() {
   return ['admin','chief_financial_officer'].includes(canonicalPermissionRole(currentUser?.role));
 }
+function treasuryViewAccessKey() {
+  return JSON.stringify([canonicalPermissionRole(currentUser?.role), hasButtonPermission('btn_branch_khazna'),
+    OKB_TREASURY_BRANCHES.filter(branch=>canOpenPermissionBranch(branch)),
+    getCurrentUserManagedBranches()]);
+}
 function canViewKhazna(branch = currentBranchName) {
-  return dailyLockActorMatches(treasuryScope?.ctx) && treasuryScope.branches.includes(branch);
+  return hasButtonPermission('btn_branch_khazna') && dailyLockActorMatches(treasuryScope?.ctx) &&
+    treasuryScope.branches.includes(branch) && canOpenPermissionBranch(branch);
+}
+function canUseExistingTreasuryWriteControls() {
+  return (isGlobalTreasuryRole() || canonicalPermissionRole(currentUser?.role)==='cashier') && canViewKhazna();
 }
 function canCollectOrders() { return hasButtonPermission('btn_order_collect'); }
 function isAgent() { return currentUser && getRoleKey(currentUser.role) === "agent"; }
@@ -5212,8 +5279,9 @@ if (storesBtn) storesBtn.style.display = hasRoleFeature('okb_stores') ? 'inline-
 const storesReportBtn = document.getElementById('okbStoresReportMenuBtn');
 if (storesReportBtn) storesReportBtn.style.display = hasRoleFeature('stores_report') ? '' : 'none';
 const branchesTreasuryBtn = document.getElementById('branchesTreasuryMenuBtn');
-if (branchesTreasuryBtn) branchesTreasuryBtn.classList.toggle('hidden', !isGlobalTreasuryRole());
-document.getElementById('cashierTreasuryMenuBtn')?.classList.toggle('hidden',canonicalPermissionRole(currentUser?.role)!=='cashier');
+if (branchesTreasuryBtn) branchesTreasuryBtn.classList.toggle('hidden', !hasRoleFeature('branches_treasury'));
+document.getElementById('cashierTreasuryMenuBtn')?.classList.toggle('hidden',
+  canonicalPermissionRole(currentUser?.role)!=='cashier' || !hasButtonPermission('btn_branch_khazna'));
 const commissionBtn = document.getElementById('commissionMenuBtn');
 if (commissionBtn) commissionBtn.classList.toggle('hidden', !hasRoleFeature('commission'));
 const branchStockBtn = document.getElementById('branchStockHeaderBtn');
@@ -5244,7 +5312,11 @@ if (dashboardImportBtn) dashboardImportBtn.style.display = hasButtonPermission('
 const branchExportBtn = document.getElementById('bExportBtn');
 if (branchExportBtn) branchExportBtn.style.display = hasButtonPermission('btn_branch_export') ? '' : 'none';
 const branchKhaznaBtn = document.getElementById('branchKhaznaBtn');
-if (branchKhaznaBtn) branchKhaznaBtn.style.display = canViewKhazna() ? '' : 'none';
+if (branchKhaznaBtn) {
+  const visible=canViewKhazna();
+  branchKhaznaBtn.style.display=visible?'':'none';
+  branchKhaznaBtn.classList.toggle('hidden',!visible);
+}
 const branchShippingRankBtn = document.getElementById('branchShippingRankBtn');
 if (branchShippingRankBtn) branchShippingRankBtn.classList.toggle('hidden', !hasButtonPermission('btn_branch_shipping_rank'));
 const khaznaSummaryBtn = document.getElementById('khaznaSummaryReportBtn');
@@ -7296,7 +7368,7 @@ function ensureCashierBranchReportButton() {
 }
 
 async function printBranchKhaznaReportForCashier() {
-  if (!isCashier()) {
+  if (!isCashier() || !canViewKhazna()) {
     alert('طباعة التقرير من صفحة الفرع متاحة للكاشير فقط');
     return;
   }
@@ -7321,7 +7393,7 @@ async function printBranchKhaznaReportForCashier() {
     while (true) {
       const rangeTo = rangeFrom + pageSize - 1;
       const { data, error } = await supabaseClient
-        .from('orders')
+        .from('okb_khazna_orders')
         .select('*')
         .eq('branch', currentBranchName)
         .eq('status', 'Signed')
@@ -7520,6 +7592,7 @@ async function printBranchKhaznaReportForCashier() {
 
 async function printBranchSummaryReportForCashier() {
   if (!hasButtonPermission('btn_khazna_summary')) { alert('Summary Report غير مضاف لصلاحيات حسابك'); return; }
+  if (!canViewKhazna()) return;
   if (!currentBranchName) {
     alert('افتح صفحة الفرع أولاً');
     return;
@@ -7547,7 +7620,7 @@ async function printBranchSummaryReportForCashier() {
     while (true) {
       const rangeTo = rangeFrom + pageSize - 1;
       const { data, error } = await supabaseClient
-        .from('orders')
+        .from('okb_khazna_orders')
         .select('*')
         .eq('branch', currentBranchName)
         .eq('status', 'Signed')
@@ -7821,10 +7894,14 @@ async function runHistoricalOrderSearch(scope,rawValue){
   const term=raw.replace(/[,%()'"\\]/g,' ').replace(/\s+/g,' ').trim();
   if(!term){renderHistoricalSearchScope(scope);return [];}
   const fields=['customer_name','phone','phone2','doctor_name','employee_name','order_number','ticket_id','order_barcode'];
-  let query=supabaseClient.from('orders').select(scope==='khazna'?'*':ORDER_LIST_COLUMNS).or(fields.map(field=>`${field}.ilike.%${term}%`).join(',')).order('created_at',{ascending:false}).limit(300);
+  const treasuryContext=scope==='khazna'?captureDailyLockContext():null;
+  if(treasuryContext && !canViewKhazna()) return [];
+  let query=supabaseClient.from(treasuryContext?'okb_khazna_orders':'orders').select(treasuryContext?'*':ORDER_LIST_COLUMNS)
+    .or(fields.map(field=>`${field}.ilike.%${term}%`).join(',')).order('created_at',{ascending:false}).limit(300);
   if(scope==='branch'||scope==='khazna')query=query.eq('branch',currentBranchName);
   const {data,error}=await query;
-  if(token!==state.token || (readContext&&!orderReadContextIsCurrent(readContext)))return [];
+  if(token!==state.token || (readContext&&!orderReadContextIsCurrent(readContext)) ||
+    (treasuryContext&&(!dailyLockContextMatches(treasuryContext)||!canViewKhazna()||!isLivePageVisible('khaznaPage'))))return [];
   if(error){console.warn('Historical order search:',error.message);renderHistoricalSearchScope(scope);return [];}
   let rows=Array.isArray(data)?data:[];
   if(scope==='dashboard'&&isAccountSupervisor())rows=rows.filter(order=>isOrderInManagedBranches(order));
@@ -12379,6 +12456,8 @@ function onEditRoleChange() {
   $("editTreasuryBranchWrap").classList.toggle("hidden",canonicalPermissionRole(role)!=="cashier");
   const stored=users.find(u=>String(u.id)===$("editRoleUserId").value);
   const persistedRole=canonicalPermissionRole(stored?.role);
+  $('editTreasuryViewPermissionWrap').classList.toggle('hidden',
+    persistedRole==='admin' || canonicalPermissionRole(role)!==persistedRole);
   $("editDailyLockPermissionWrap").classList.toggle('hidden',
     !['cashier','chief_financial_officer'].includes(persistedRole) || canonicalPermissionRole(role)!==persistedRole);
 }
@@ -12392,6 +12471,9 @@ window.openEditRoleModal = function (id) {
   $("editRoleUserName").textContent = `المستخدم: ${u.name} (${u.username})`;
   populateUserRoleSelects();
   $("editRoleSelect").value = String(u.role || "agent").toLowerCase();
+  $('editTreasuryViewPermission').value=u.system_permissions?.[TREASURY_VIEW_APPROVAL]===true
+    ? String(u.system_permissions.btn_branch_khazna ?? '') : '';
+  $('editTreasuryViewPermission').disabled=$('saveTreasuryViewPermission').disabled=false;
 
   document.querySelectorAll(".edit-role-branch-cb").forEach(cb => cb.checked = false);
   if (String(u.role||'').toLowerCase()!=="admin") {
@@ -12430,6 +12512,41 @@ window.openEditRoleModal = function (id) {
     })();
   }
 };
+
+async function saveTreasuryViewPermission() {
+  if (!isAdmin()) return;
+  const ctx=captureDailyLockContext(), id=$('editRoleUserId').value;
+  const select=$('editTreasuryViewPermission'), button=$('saveTreasuryViewPermission');
+  if (!id || button.disabled || $('editTreasuryViewPermissionWrap').classList.contains('hidden')) return;
+  const value=select.value;
+  select.disabled=button.disabled=true;
+  try {
+    const grant=value===''?null:value==='true';
+    const {data,error}=await ctx.client.rpc('okb_set_khazna_view_grant',{p_user:id,p_grant:grant});
+    if (error || !data || data.granted!==grant) throw error || new Error('الخادم لم يؤكد الصلاحية.');
+    if (!dailyLockActorMatches(ctx)) return;
+    const user=users.find(user=>String(user.id)===id);
+    if (user) {
+      user.system_permissions={...user.system_permissions};
+      if (grant===null) {
+        if (user.system_permissions[TREASURY_VIEW_APPROVAL]===true) {
+          delete user.system_permissions.btn_branch_khazna;
+          delete user.system_permissions[TREASURY_VIEW_APPROVAL];
+        }
+      } else {
+        user.system_permissions.btn_branch_khazna=grant;
+        user.system_permissions[TREASURY_VIEW_APPROVAL]=true;
+      }
+    }
+    alert('تم حفظ صلاحية عرض الخزنة.');
+  } catch (error) {
+    if (dailyLockActorMatches(ctx)) alert(['PGRST202','42883'].includes(error?.code)
+      ? 'صلاحية عرض الخزنة لم تُحفظ. تحديث الصلاحية غير مفعّل على الخادم بعد.'
+      : 'تعذر تأكيد صلاحية عرض الخزنة: '+(error?.message || error));
+  } finally {
+    if (dailyLockActorMatches(ctx) && $('editRoleUserId').value===id) select.disabled=button.disabled=false;
+  }
+}
 
 async function saveTreasuryBranchAssignment() {
   if (!isAdmin()) return;
@@ -16209,7 +16326,7 @@ function dailyLockContextMatches(ctx, selectedDate = false) {
 
 function loadTreasuryScope(force = false) {
   const ctx = captureDailyLockContext();
-  if (!ctx.actor || (!isGlobalTreasuryRole() && ctx.role !== 'cashier')) return Promise.resolve(null);
+  if (!ctx.actor || !hasButtonPermission('btn_branch_khazna')) return Promise.resolve(null);
   if (dailyLockActorMatches(treasuryScopeRead?.ctx)) return treasuryScopeRead.promise;
   if (!force && dailyLockActorMatches(treasuryScope?.ctx)) return Promise.resolve(treasuryScope);
   const read = {ctx};
@@ -16228,13 +16345,23 @@ function loadTreasuryScope(force = false) {
       console.warn('Treasury access:', error);
       return null;
     } finally {
-      if (treasuryScopeRead === read) treasuryScopeRead=null;
-      if (isLivePageVisible('khaznaPage')) renderKhaznaLockUI();
-      const button = $('branchKhaznaBtn');
-      if (button) {
-        const visible = canViewKhazna();
-        button.style.display = visible ? '' : 'none';
-        button.classList.toggle('hidden', !visible);
+      if (treasuryScopeRead === read && dailyLockActorMatches(ctx)) {
+        treasuryScopeRead=null;
+        if (isLivePageVisible('khaznaPage')) {
+          if (canViewKhazna()) renderKhaznaLockUI();
+          else {
+            khaznaOrders=[];
+            khaznaSelectedIds.clear();
+            hideAllPages();
+            void showInitialPermittedPage();
+          }
+        }
+        const button = $('branchKhaznaBtn');
+        if (button) {
+          const visible = canViewKhazna();
+          button.style.display = visible ? '' : 'none';
+          button.classList.toggle('hidden', !visible);
+        }
       }
     }
   })();
@@ -16606,7 +16733,7 @@ async function openKhaznaPage(branch = currentBranchName, fromAll = false) {
   const ctx=captureDailyLockContext();
   const scope=await loadTreasuryScope(true);
   if (!dailyLockActorMatches(ctx) || (!fromAll && currentBranchName!==branch)) return;
-  if (!scope?.branches.includes(branch) ||
+  if (!scope?.branches.includes(branch) || !canViewKhazna(branch) ||
       (fromAll===true && (!isGlobalTreasuryRole() || !isLivePageVisible('branchesTreasuryPage'))) ||
       (fromAll==='cashier' && ctx.role!=='cashier')) { 
     alert('صفحة الخزنة غير مضافة لصلاحيات حسابك'); 
@@ -16666,6 +16793,7 @@ async function refreshKhaznaPage(button) {
 }
 
 async function loadKhaznaData() {
+  if (!canViewKhazna()) return;
   const from = document.getElementById('khaznaFromDate').value;
   const to = document.getElementById('khaznaToDate').value;
   if (!from && !to) { 
@@ -16706,22 +16834,22 @@ async function loadKhaznaData() {
   let allData = [];
   try {
     if (statusFilter === 'Signed' || specialSignedFilter) {
-      allData = await fetchPaged(() => ctx.client.from('orders').select('*')
+      allData = await fetchPaged(() => ctx.client.from('okb_khazna_orders').select('*')
         .eq('branch', ctx.branch).eq('status', 'Signed')
         .gte('collected_at', utcRange.start).lt('collected_at', utcRange.endExclusive)
         .order('collected_at', { ascending:false }));
     } else if (statusFilter === 'الكل' || derivedFilter) {
-      const signedRows = await fetchPaged(() => ctx.client.from('orders').select('*')
+      const signedRows = await fetchPaged(() => ctx.client.from('okb_khazna_orders').select('*')
         .eq('branch', ctx.branch).eq('status', 'Signed')
         .gte('collected_at', utcRange.start).lt('collected_at', utcRange.endExclusive)
         .order('collected_at', { ascending:false }));
-      const otherRows = await fetchPaged(() => ctx.client.from('orders').select('*')
+      const otherRows = await fetchPaged(() => ctx.client.from('okb_khazna_orders').select('*')
         .eq('branch', ctx.branch).neq('status', 'Signed')
         .gte('created_at', utcRange.start).lt('created_at', utcRange.endExclusive)
         .order('created_at', { ascending:false }));
       allData = [...signedRows, ...otherRows];
     } else {
-      allData = await fetchPaged(() => ctx.client.from('orders').select('*')
+      allData = await fetchPaged(() => ctx.client.from('okb_khazna_orders').select('*')
         .eq('branch', ctx.branch).eq('status', statusFilter)
         .gte('created_at', utcRange.start).lt('created_at', utcRange.endExclusive)
         .order('created_at', { ascending:false }));
@@ -16734,7 +16862,7 @@ async function loadKhaznaData() {
       return;
     }
     console.warn('collected_at is not installed yet; using compatible treasury loading.');
-    allData = await fetchPaged(() => ctx.client.from('orders').select('*')
+    allData = await fetchPaged(() => ctx.client.from('okb_khazna_orders').select('*')
       .eq('branch', ctx.branch).order('created_at', { ascending:false }));
   }
 
@@ -18422,7 +18550,7 @@ function renderKhaznaOrders() {
       <td style="font-size:11px;">${formatDate(getOrderAccountingDateISO(o))}</td>
       <td class="branch-actions-cell">
         <div style="display:flex;gap:5px;align-items:center;">
-          ${getCollectButtonHtml(o, 'khazna')}
+          ${canUseExistingTreasuryWriteControls() ? getCollectButtonHtml(o, 'khazna') : ''}
           <button class="operation-manager-report-btn" type="button" onclick="openKhaznaOrderTab('${o.id}')" title="فتح الأوردر في علامة تبويب جديدة">Ticket ID</button>
           <button class="operation-manager-report-btn" type="button" onclick="printSingleOrder('${o.id}')">🖨️ طباعة</button>
         </div>
@@ -18481,7 +18609,8 @@ function syncKhaznaSelectionUI(visibleOrders = null) {
   if (bar) bar.classList.toggle('hidden', selectedCount === 0);
   if (count) count.textContent = `${selectedCount} محدد`;
   if (deleteBtn) deleteBtn.classList.toggle('hidden', !isAdmin() || selectedCount === 0);
-  const canDeleteCollectionProof = hasButtonPermission('btn_delete_collection_proof') && selectedCount === 1 && Boolean(getOrderCollectionProofUrl(selected[0]));
+  const canDeleteCollectionProof = canUseExistingTreasuryWriteControls() &&
+    hasButtonPermission('btn_delete_collection_proof') && selectedCount === 1 && Boolean(getOrderCollectionProofUrl(selected[0]));
   if (deleteProofBtn) deleteProofBtn.classList.toggle('hidden', !canDeleteCollectionProof);
 
   if (master) {
@@ -18520,6 +18649,7 @@ async function deleteSelectedKhaznaOrders() {
 }
 
 async function deleteSelectedKhaznaCollectionProof() {
+  if (!canUseExistingTreasuryWriteControls()) return;
   if (!hasButtonPermission('btn_delete_collection_proof')) { alert('حذف إثبات التحصيل غير مضاف لصلاحيات حسابك'); return; }
   const selected = khaznaOrders.filter(order => khaznaSelectedIds.has(String(order.id)));
   if (selected.length !== 1) return;
@@ -19139,6 +19269,7 @@ function getLatestCollectPaymentMethod(order) {
 }
 
 async function openCollectModal(orderId, customerName, price, deposit, src) {
+  if (src==='khazna' && !canUseExistingTreasuryWriteControls()) return;
   if (!canCollectOrders()) { alert('زر التحصيل غير مضاف لصلاحيات حسابك'); return; }
   const order = getOrderByIdAny(orderId);
   if (order && String(order.status || '').trim() === 'Signed' && !canCurrentUserCollect(order)) {
@@ -21149,7 +21280,7 @@ function getBranchesTreasuryVisibleOrders(ignoreStatus = false) {
 }
 
 async function showBranchesTreasuryPage() {
-  if (!isGlobalTreasuryRole()) { alert('خزنة الفروع متاحة للأدمن والمدير المالي.'); return; }
+  if (!hasRoleFeature('branches_treasury')) { alert('عرض خزنة الفروع غير مضاف لصلاحيات حسابك.'); return; }
   const ctx=captureDailyLockContext();
   const scope=await loadTreasuryScope(true);
   if (!dailyLockActorMatches(ctx) || scope?.branches.length!==4) return;
@@ -21168,7 +21299,7 @@ async function showBranchesTreasuryPage() {
 
 async function loadBranchesTreasury(force = false) {
   if(!okbReportIsActive('branchesTreasuryPage'))return; // v286: report read gate
-  if (!isGlobalTreasuryRole() || !dailyLockActorMatches(treasuryScope?.ctx) || treasuryScope.branches.length!==4) return;
+  if (!hasRoleFeature('branches_treasury') || !dailyLockActorMatches(treasuryScope?.ctx) || treasuryScope.branches.length!==4) return;
   const filters = getBranchesTreasuryFilters();
   const { from, to } = filters;
   if (!from || !to) { alert('اختر تاريخ البداية والنهاية'); return; }
@@ -21210,19 +21341,19 @@ async function loadBranchesTreasury(force = false) {
   let allData = [];
   try {
     if (filters.status === 'Signed' || specialSignedFilter) {
-      allData = await fetchPaged(() => scopeBranches(supabaseClient.from('orders').select('*'))
+      allData = await fetchPaged(() => scopeBranches(supabaseClient.from('okb_khazna_orders').select('*'))
         .eq('status', 'Signed').gte('collected_at', utcRange.start).lt('collected_at', utcRange.endExclusive)
         .order('collected_at', { ascending:false }));
     } else if (filters.status === 'الكل' || derivedFilter) {
-      const signedRows = await fetchPaged(() => scopeBranches(supabaseClient.from('orders').select('*'))
+      const signedRows = await fetchPaged(() => scopeBranches(supabaseClient.from('okb_khazna_orders').select('*'))
         .eq('status', 'Signed').gte('collected_at', utcRange.start).lt('collected_at', utcRange.endExclusive)
         .order('collected_at', { ascending:false }));
-      const otherRows = await fetchPaged(() => scopeBranches(supabaseClient.from('orders').select('*'))
+      const otherRows = await fetchPaged(() => scopeBranches(supabaseClient.from('okb_khazna_orders').select('*'))
         .neq('status', 'Signed').gte('created_at', utcRange.start).lt('created_at', utcRange.endExclusive)
         .order('created_at', { ascending:false }));
       allData = [...signedRows, ...otherRows];
     } else {
-      allData = await fetchPaged(() => scopeBranches(supabaseClient.from('orders').select('*'))
+      allData = await fetchPaged(() => scopeBranches(supabaseClient.from('okb_khazna_orders').select('*'))
         .eq('status', filters.status).gte('created_at', utcRange.start).lt('created_at', utcRange.endExclusive)
         .order('created_at', { ascending:false }));
     }
@@ -21231,7 +21362,7 @@ async function loadBranchesTreasury(force = false) {
       throw error;
     }
     console.warn('collected_at is not installed yet; using compatible branches treasury loading.');
-    allData = await fetchPaged(() => scopeBranches(supabaseClient.from('orders').select('*'))
+    allData = await fetchPaged(() => scopeBranches(supabaseClient.from('okb_khazna_orders').select('*'))
       .order('created_at', { ascending:false }));
   }
   return allData;
@@ -21381,6 +21512,7 @@ function printBranchesTreasurySummary(){const status=document.getElementById('bt
 function printBranchesTreasuryReport(){openBranchesTreasuryPrint(false);}
 
 function getKhaznaFilteredOrders() {
+  if (!canViewKhazna()) return [];
   const search = (document.getElementById('khaznaBarcodeSearch')?.value || '').trim().toLowerCase();
   const statusFilter = isAdmin()
     ? (document.getElementById('khaznaFilterStatus')?.value || 'الكل')
