@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Main application script is referenced at the footer; discover its bytes early. -->
-  <link rel="preload" href="js/main.v308.js?v=20261206-v458-treasury-lock-grants" as="script">
+  <link rel="preload" href="js/main.v308.js?v=20261206-v458-smart-cleanup" as="script">
 
 <!-- v280: reuse the existing boot screen for Hard Refresh / Hard Cache restoration.
      The pre-existing silent-restore marker is read but never consumed here;
@@ -73,7 +73,7 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261205-v458-acceptance">
+  <link rel="stylesheet" href="css/style.css?v=20261206-v458-smart-cleanup">
 <style>
 /* v288: Login-page visual skin. All selectors scoped to #loginPage; auth logic unchanged. */
 #loginPage.login-page-new{direction:ltr;box-sizing:border-box;background:radial-gradient(ellipse at 52% 43%,#142e40 0%,#081723 65%,#06111b 100%);padding:clamp(16px,4vh,44px) clamp(14px,4vw,66px);font-family:Inter,Arial,sans-serif;color:#f7f9ff;overflow:auto}
@@ -721,7 +721,6 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
   <button data-okb-custom-button="b21" class="settings-header-btn" id="settingsHeaderBtn" type="button" onclick="toggleHeaderSettingsMenu(event)" title="Settings">
     <span class="settings-header-icon" aria-hidden="true">⚙️</span>
     <span class="settings-header-label">Settings</span>
-    <span class="chat-settings-unread hidden" id="settingsChatUnreadBadge">0</span>
     <span class="settings-header-arrow">▾</span>
   </button>
   <div class="header-settings-menu" id="headerSettingsMenu">
@@ -754,7 +753,6 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
   </div>
 </div>
 
-<span id="secretaryAuditNotification" class="hidden" style="display:none" aria-hidden="true">0</span>
 <!-- Preserve the Financial Audit notification target without exposing its old header button. -->
 <span id="financialAuditNotification" class="hidden" style="display:none" aria-hidden="true">0</span>
 </div>
@@ -783,8 +781,8 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
   <button data-okb-custom-button="b33" type="button" class="mobile-bottom-nav-item" id="mobileNavPending" data-mobile-nav="pending" onclick="mobileFoundationNavigate('pending')">
     <span class="mobile-bottom-nav-icon">△</span><span>Pending</span><b class="mobile-nav-badge hidden" id="mobilePendingBadge">0</b>
   </button>
-  <button data-okb-custom-button="b34" type="button" class="mobile-bottom-nav-item" id="mobileNavChat" data-mobile-nav="quick" data-mobile-target="chat" onclick="mobileFoundationNavigate(this.dataset.mobileTarget || 'chat')">
-    <span class="mobile-bottom-nav-icon" id="mobileQuickIcon">◌</span><span id="mobileQuickLabel">Chat</span><b class="mobile-nav-badge hidden" id="mobileChatBadge">0</b>
+  <button data-okb-custom-button="b34" type="button" class="mobile-bottom-nav-item" id="mobileNavQuick" data-mobile-nav="quick" data-mobile-target="" onclick="mobileFoundationNavigate(this.dataset.mobileTarget)">
+    <span class="mobile-bottom-nav-icon" id="mobileQuickIcon">◌</span><span id="mobileQuickLabel"></span><b class="mobile-nav-badge hidden" id="mobileQuickBadge">0</b>
   </button>
   <button data-okb-custom-button="b35" type="button" class="mobile-bottom-nav-item" id="mobileNavMore" data-mobile-nav="more" onclick="mobileFoundationNavigate('more')">
     <span class="mobile-bottom-nav-icon mobile-more-dots">•••</span><span>More</span><b class="mobile-nav-badge hidden" id="mobileMoreBadge">0</b>
@@ -1131,7 +1129,7 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
       <div><label>إلى تاريخ</label><input id="activityLogTo" type="date"></div>
       <div><label>بحث</label><input id="activityLogSearch" type="text" placeholder="اسم المستخدم، Ticket ID، العميل أو تفاصيل الحركة..."></div>
       <div><label>الموظف</label><select id="activityLogEmployee"><option value="all">كل الموظفين</option></select></div>
-      <div><label>نوع الحركة</label><select id="activityLogType"><option value="all">كل الحركات</option><option value="order_created">إضافة أوردر</option><option value="order_updated">تعديل أوردر</option><option value="order_cancelled">إلغاء أوردر</option><option value="order_collected">تحصيل أوردر</option><option value="order_deleted">حذف أوردر</option><option value="stock_balance_add">إضافة رصيد الجرد</option><option value="stock_receipt">استلام الجرد</option><option value="stock_signed_deduction">خصم رصيد عند Signed</option><option value="stock_take_count">تعديل كمية الجرد</option><option value="stock_take_draft">حفظ جرد الفرع</option><option value="stock_take_refresh">تحديث بيانات الجرد</option><option value="commission_approved">اعتماد العمولة</option><option value="commission_unlocked">فتح اعتماد العمولة</option><option value="daily_locked">قفل يومية</option><option value="daily_unlocked">فتح يومية</option><option value="password_changed">تغيير كلمة مرور</option><option value="user_management">إدارة مستخدم</option><option value="login">تسجيل دخول</option><option value="logout">تسجيل خروج</option><option value="data_exported">تصدير بيانات</option><option value="chat_message">رسالة Chat</option><option value="chat_attachment">مرفق Chat</option></select></div>
+      <div><label>نوع الحركة</label><select id="activityLogType"><option value="all">كل الحركات</option><option value="order_created">إضافة أوردر</option><option value="order_updated">تعديل أوردر</option><option value="order_cancelled">إلغاء أوردر</option><option value="order_collected">تحصيل أوردر</option><option value="order_deleted">حذف أوردر</option><option value="stock_balance_add">إضافة رصيد الجرد</option><option value="stock_receipt">استلام الجرد</option><option value="stock_signed_deduction">خصم رصيد عند Signed</option><option value="stock_take_count">تعديل كمية الجرد</option><option value="stock_take_draft">حفظ جرد الفرع</option><option value="stock_take_refresh">تحديث بيانات الجرد</option><option value="commission_approved">اعتماد العمولة</option><option value="commission_unlocked">فتح اعتماد العمولة</option><option value="daily_locked">قفل يومية</option><option value="daily_unlocked">فتح يومية</option><option value="password_changed">تغيير كلمة مرور</option><option value="user_management">إدارة مستخدم</option><option value="login">تسجيل دخول</option><option value="logout">تسجيل خروج</option><option value="data_exported">تصدير بيانات</option></select></div>
       <button data-okb-custom-button="b73" class="btn-filter" type="button" onclick="loadActivityLogs()">🔍 Filter</button>
       <button data-okb-custom-button="b74" class="btn-reset-date" type="button" onclick="resetActivityLogFilters()">✕ Reset</button>
     </div>
@@ -1559,47 +1557,6 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
     </div>
   </div>
 </div>
-<!-- ===== Chat Page ===== -->
-<section class="page hidden chat-page" id="chatPage">
-  <div class="chat-page-header">
-    <div>
-      <h1>💬 Chat</h1>
-      <p>محادثات مباشرة بين مستخدمي النظام وإرسال صور إثبات الدفع.</p>
-    </div>
-    <div class="app-refresh-back"><button data-okb-custom-button="b133" class="soft" type="button" onclick="refreshChatPage(this)">Refresh</button><button data-okb-custom-button="b134" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div>
-  </div>
-  <div class="chat-shell">
-    <aside class="chat-users-panel">
-      <div class="chat-users-title">المستخدمون</div>
-      <input id="chatUserSearch" type="search" placeholder="🔎 ابحث عن مستخدم..." oninput="renderChatUsers()"/>
-      <div class="chat-user-filters">
-        <button data-okb-custom-button="b135" id="chatUnreadFilterBtn" class="chat-unread-filter" type="button" onclick="toggleChatUnreadFilter()">
-          <span>Unread</span><span id="chatUnreadFilterCount" class="chat-unread-filter-count">0</span>
-        </button>
-      </div>
-      <div id="chatUsersList" class="chat-users-list"><div class="chat-empty">جاري تحميل المستخدمين...</div></div>
-    </aside>
-    <main class="chat-conversation-panel">
-      <div class="chat-conversation-head" id="chatConversationHead">
-        <div class="chat-avatar">💬</div>
-        <div><strong>اختر مستخدمًا لبدء المحادثة</strong><small>الرسائل الجديدة تظهر لحظيًا</small></div>
-      </div>
-      <div class="chat-messages" id="chatMessages"><div class="chat-empty">اختر مستخدمًا من القائمة</div></div>
-      <form class="chat-compose" id="chatComposeForm" onsubmit="sendChatMessage(event)">
-        <label class="chat-attach-btn" title="إرفاق Screenshot">
-          📎
-          <input id="chatAttachmentInput" type="file" accept="image/*" onchange="previewChatAttachment(this)"/>
-        </label>
-        <div class="chat-compose-main">
-          <textarea id="chatMessageInput" rows="2" placeholder="اكتب رسالة..." onkeydown="handleChatMessageKeydown(event)" disabled></textarea>
-          <div id="chatAttachmentPreview" class="chat-attachment-preview hidden"></div>
-        </div>
-        <button data-okb-custom-button="b136" class="chat-send-btn" id="chatSendBtn" type="submit" disabled>إرسال ➤</button>
-      </form>
-    </main>
-  </div>
-</section>
-
 <!-- ===== Settings Page ===== -->
 <section class="hidden" id="branchsPage">
 <div class="card">
@@ -2421,51 +2378,6 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
   </div>
 </section>
 
-<section id="secretaryAuditPage" class="page hidden secretary-audit-page" aria-labelledby="secretaryAuditTitle">
-  <div class="secretary-audit-page-panel">
-    <div class="financial-audit-head">
-      <div><h2 id="secretaryAuditTitle">🛡️ Secretary Audit — مراجعة أخطاء إدخال الأوردرات</h2><p id="secretaryAuditMeta"></p></div>
-      <div class="secretary-audit-head-actions">
-        <input id="secretaryAuditSearch" class="secretary-audit-search" type="search" placeholder="بحث Ticket ID أو الموبايل أو العميل..." autocomplete="off" oninput="scheduleSecretaryAuditSearch()">
-        <button data-okb-custom-button="b229" type="button" class="secretary-audit-head-reset" onclick="resetSecretaryAuditFilters()">Reset ✕</button>
-        
-        <button data-okb-custom-button="b230" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button>
-      </div>
-    </div>
-    <div class="financial-audit-tools secretary-audit-filters">
-      <div class="date-filter-group"><label>من</label><input id="secretaryAuditFrom" type="date"></div>
-      <div class="date-filter-group"><label>إلى</label><input id="secretaryAuditTo" type="date"></div>
-      <button data-okb-custom-button="b231" type="button" class="financial-audit-btn secretary-audit-action-btn" onclick="refreshSecretaryAudit()">Filter 🔍</button>
-      <button data-okb-custom-button="b232" type="button" class="financial-audit-btn secretary-audit-action-btn" onclick="exportSecretaryAuditManagementReport()">📊 Report</button>
-      <button data-okb-custom-button="b233" type="button" class="financial-audit-btn secretary-audit-action-btn" onclick="refreshSecretaryAudit()">↻ Refresh</button>
-      <button data-okb-custom-button="b234" type="button" class="financial-audit-btn secretary-audit-action-btn" onclick="exportSecretaryAudit()">⬇ Export Excel</button>
-      <select id="secretaryAuditBranchFilter" class="secretary-audit-select" onchange="renderSecretaryAudit(true)"><option value="all">كل الفروع</option><option value="مدينة نصر">مدينة نصر</option><option value="اسكندرية">اسكندرية</option><option value="طنطا">طنطا</option><option value="المنصورة">المنصورة</option></select>
-      <select id="secretaryAuditEmployeeFilter" class="secretary-audit-select" onchange="renderSecretaryAudit(true)"><option value="all">كل الموظفين</option></select>
-      <select id="secretaryAuditSeverityFilter" class="secretary-audit-select" onchange="renderSecretaryAudit(true)"><option value="all">كل الحالات</option><option value="warning">تنبيه</option><option value="error">خطأ</option><option value="resolved">تم التعديل</option></select>
-    </div>
-    <div id="secretaryAuditSummary" class="financial-audit-summary"></div>
-    <div id="secretaryAuditVerdict" class="financial-audit-verdict"></div>
-    <div class="table-wrap financial-audit-table-wrap secretary-audit-table-wrap"><table><thead><tr><th>#</th><th>الخطورة</th><th>Ticket ID</th><th>العميل</th><th>المستخدم</th><th>الفرع</th><th>السعر</th><th>Deposit</th><th class="secretary-audit-issue-head">المشكلة المكتشفة</th><th class="secretary-audit-details-head">عرض التفاصيل</th><th>التاريخ</th><th class="secretary-audit-action-head">الإجراء</th></tr></thead><tbody id="secretaryAuditBody"></tbody></table></div>
-    <div id="secretaryAuditPagination" class="secretary-audit-pagination hidden" aria-label="Secretary Audit Pagination">
-      <button data-okb-custom-button="b235" id="secretaryAuditPrevPage" type="button" onclick="changeSecretaryAuditPage(-1)">السابق</button>
-      <span id="secretaryAuditPaginationText">صفحة 1 من 1</span>
-      <button data-okb-custom-button="b236" id="secretaryAuditNextPage" type="button" onclick="changeSecretaryAuditPage(1)">التالي</button>
-    </div>
-  </div>
-</section>
-
-<div id="secretaryAuditChangeModal" class="secretary-audit-change-modal" onclick="if(event.target===this)closeSecretaryAuditChangeDetails()" aria-hidden="true">
-  <div class="secretary-audit-change-dialog" role="dialog" aria-modal="true" aria-labelledby="secretaryAuditChangeTitle">
-    <div class="secretary-audit-change-head">
-      <div>
-        <h3 id="secretaryAuditChangeTitle">تفاصيل التعديل</h3>
-        <p>يتم عرض الحقول التي تغيّرت فقط بدون حذف أي تفاصيل من سجل الـ Audit.</p>
-      </div>
-      <button data-okb-custom-button="b237" type="button" onclick="closeSecretaryAuditChangeDetails()" aria-label="إغلاق">✕</button>
-    </div>
-    <div id="secretaryAuditChangeBody" class="secretary-audit-change-body"></div>
-  </div>
-</div>
 </main>
 </div>
 
@@ -2750,8 +2662,8 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="js/page-navigation.js?v=20260917-branch-chat-back-v159"></script>
-<script src="js/main.v308.js?v=20261206-v458-treasury-lock-grants"></script>
+<script src="js/page-navigation.js?v=20261206-v458-smart-cleanup"></script>
+<script src="js/main.v308.js?v=20261206-v458-smart-cleanup"></script>
 <script src="js/okb-theme-switcher.v360.js?v=20261108-v433-safe-theme-writes"></script>
 <script src="js/okb-abnormal-gold-selects.v411.js?v=20261106-v411"></script>
 <script>if(new URLSearchParams(location.search).get("okbPerf")==="1"){var okbP=document.createElement("script");okbP.src="js/okb-perf-diagnostics.v384.js?v=1";document.head.appendChild(okbP);}</script>

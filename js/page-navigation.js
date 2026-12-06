@@ -58,7 +58,6 @@ function canRestoreAppPage(route) {
     branchStockPage:'branch_stock', pendingPage:'pending', okbStoresReportPage:'stores_report',
     branchesTreasuryPage:'branches_treasury', doctorRankPage:'doctor_rank_stores',
     branchRankPage:'daily_report', usersPage:'users', branchsPage:'settings_page',
-    chatPage:'chat', secretaryAuditPage:'secretary_audit'
   };
   if (Object.prototype.hasOwnProperty.call(features, route.pageId)) return hasRoleFeature(features[route.pageId]);
   if (route.pageId === 'branchPage') return branchAllowed();
@@ -83,7 +82,7 @@ function getAppPageFallback() {
     ...Object.keys(ROLE_BRANCH_FEATURES).map(branch => ({pageId:'branchPage', branch})),
     ...['productReportsPage','pendingPage','branchRankPage','shippingRankPage','branchStockPage',
       'okbStoresReportPage','doctorRankPage','branchesTreasuryPage','commissionPage','activityLogPage',
-      'branchsPage','usersPage','chatPage','secretaryAuditPage','financialAuditPage','permissionPage'].map(pageId =>
+      'branchsPage','usersPage','financialAuditPage','permissionPage'].map(pageId =>
       pageId === 'shippingRankPage' ? {pageId, mode:'branch', branch:''} :
         pageId === 'financialAuditPage' ? {pageId, scope:'branches', mode:'main'} : {pageId})
   ];
@@ -116,8 +115,6 @@ async function openRememberedAppPage(route, pending) {
     case 'permissionPage': return showPermissionPage();
     case 'branchPage': return openBranchPage(route.branch);
     case 'khaznaPage': return openKhaznaPage();
-    case 'chatPage': return showChatPage();
-    case 'secretaryAuditPage': return openSecretaryAudit();
     case 'financialAuditPage': return openFinancialAudit(route.scope, route.mode || 'main');
     case 'shippingRankPage':
       if (route.branch) {

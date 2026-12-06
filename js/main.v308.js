@@ -1,8 +1,6 @@
 const OKB_SUPABASE_URL = "https://nsynylbqrkdftnyqrgkn.supabase.co";
 const OKB_SUPABASE_KEY = "sb_publishable_6YG9WtNG4D_RFplEvv1h6A_aBizgtOv";
 const OKB_LOGIN_ENDPOINT = `${OKB_SUPABASE_URL}/functions/v1/okb-login`;
-const OKB_PAYMENT_OCR_ENDPOINT = `${OKB_SUPABASE_URL}/functions/v1/okb-payment-ocr`;
-const OKB_PAYMENT_OCR_ENABLED = false; // v239: runtime disabled; screenshots remain stored for manual review.
 let okbSessionDeadlineTimer = null;
 let okbSessionDeadline = 0;
 let okbSessionClosing = false;
@@ -43,38 +41,11 @@ function createOkbSupabaseClient(accessToken = "") {
 
 
 // v336 — Retired manual Active/Stop switches. Report reads follow ordinary page permissions.
-// Core financial/order permissions and retired Secretary Audit remain unchanged.
+// Core financial and order permissions remain unchanged.
 function okbReportIsActive(_page){return true;}
 function okbReportUpdateUI(){}
 function okbReportRestorePage(){return false;}
 
-// v285: Admin-only Secretary Audit manual engine switch. Default STOPPED per browser tab.
-const OKB_SECRETARY_AUDIT_SWITCH_KEY='okb_secretary_audit_engine_v285';
-function isSecretaryAuditEngineActive(){
-  // Secretary Audit was retired in v302. Never revive its DB reads from stale session state.
-  return false;
-}
-function updateSecretaryAuditEngineUI(){
-  const active=isSecretaryAuditEngineActive();
-  const a=document.getElementById('secretaryAuditActivateBtn');
-  const b=document.getElementById('secretaryAuditStopBtn');
-  const panel=document.getElementById('secretaryAuditPage');
-  if(a){a.classList.toggle('okb-sa-neon-green',active);a.setAttribute('aria-pressed',String(active));}
-  if(b){b.classList.toggle('okb-sa-neon-red',!active);b.setAttribute('aria-pressed',String(!active));}
-  panel?.classList.toggle('okb-sa-stopped',!active);
-  const info=document.getElementById('secretaryAuditEngineStatus');
-  if(info)info.textContent=active?'ACTIVE — المراجعة والتحديث متاحان':'STOPPED — بيانات الصفحة مجمّدة ولا توجد قراءات خلفية للمراجعة';
-}
-async function setSecretaryAuditEngine(active){
-  // Retired: remove stale tab state and tear down any existing listeners/timers.
-  try { sessionStorage.removeItem(OKB_SECRETARY_AUDIT_SWITCH_KEY); sessionStorage.removeItem('okb_secretary_audit_restore_v285'); } catch (_) {}
-  stopSecretaryAuditNotifications();
-  clearTimeout(secretaryAuditLiveRefreshTimer);secretaryAuditLiveRefreshTimer=null;
-  clearTimeout(secretaryAuditSearchTimer);secretaryAuditSearchTimer=null;
-  secretaryAuditSearchToken++;
-  secretaryAuditRefreshPending=false;
-  updateSecretaryAuditEngineUI();
-}
 function setOkbSecureSession(token, expiresAt = 0) {
   productReportOrders = null; // v252: invalidate user-scoped report rows when session changes.
   const previousClient = supabaseClient;
@@ -87,10 +58,8 @@ function setOkbSecureSession(token, expiresAt = 0) {
     stopRolePermissionsSync();
     try { previousClient?.removeAllChannels?.(); } catch (error) {}
     activityLogRealtimeChannel = null;
-    secretaryAuditRealtimeChannel = null;
     financialAuditRealtimeChannel = null;
     rolePermissionsRealtimeChannel = null;
-    chatRealtimeChannel = null;
     onlinePresenceChannel = null;
   }
   supabaseClient = createOkbSupabaseClient(token);
@@ -103,10 +72,8 @@ function setOkbSecureSession(token, expiresAt = 0) {
       requestScheduledRolePermissionsSync({event:true});
       startLiveBusinessSync();
       startActivityLogNotifications();
-      stopSecretaryAuditNotifications();
       startFinancialAuditNotifications();
       startOnlinePresence().catch(error => console.error('Presence restart failed:', error));
-      // v300: Chat Realtime restart disabled.
     }, 0);
   }
 }
@@ -520,9 +487,6 @@ let activityLogTotalCount = 0;
 let activityLogRealtimeChannel = null;
 let activityLogPollingTimer = null;
 let activityLogUnreadCount = 0;
-let secretaryAuditRealtimeChannel = null;
-let secretaryAuditPollingTimer = null;
-let secretaryAuditUnreadCount = 0;
 let financialAuditRealtimeChannel = null;
 let financialAuditUnreadCount = 0;
 let activityLogPageNumber = 1;
@@ -766,7 +730,6 @@ function stopActivityLogNotifications(){
 }
 function startActivityLogNotifications(){
   stopActivityLogNotifications();
-  stopSecretaryAuditNotifications();
   stopFinancialAuditNotifications();
   if (!hasRoleFeature('activity_log')) return;
   refreshActivityLogUnreadCount();
@@ -1009,7 +972,32 @@ async function logActivity(actionType, actionTitle, actionDetails = '', extra = 
   }
 }
 function activityIcon(type){ const map={order_created:'➕',order_updated:'✏️',order_opened:'↗️',order_cancelled:'⛔',order_collected:'💰',order_deleted:'🗑️',customer_updated:'👤',daily_locked:'🔒',daily_unlocked:'🔓',khazna_shipping_adjusted:'🧾',password_changed:'🔐',user_management:'👤',login:'↪️',logout:'↩️',data_exported:'📤',stock_take_start:'📋',stock_take_count:'🔢',stock_take_scan:'▣',stock_take_reason:'📝',stock_take_draft:'💾',stock_take_close:'🔒',stock_take_refresh:'↻',stock_balance_add:'➕',stock_balance_edit:'✏️',stock_receipt:'📥',stock_receipt_resend:'↩️',stock_receipt_confirm:'☑️',stock_signed_control:'⏻',stock_signed_bypass:'⚠️',stock_signed_deduction:'📦',commission_approved:'🔒',commission_unlocked:'🔓',order_discount:'🏷️',order_transfer:'🔄',payment_proof_attached:'📎',chat_message:'💬',chat_attachment:'🖼️'}; return map[type]||'⚡'; }
-function activityTypeLabel(type){ const map={order_created:'إضافة أوردر',order_updated:'تعديل أوردر',order_opened:'فتح أوردر',order_note_added:'إضافة ملاحظة',order_cancelled:'إلغاء أوردر',order_collected:'تحصيل أوردر',order_deleted:'حذف أوردر',customer_updated:'تعديل ملف عميل',daily_locked:'قفل يومية',daily_unlocked:'فتح يومية',khazna_shipping_adjusted:'تصحيح مصروفات الشحن',password_changed:'تغيير كلمة مرور',user_management:'إدارة مستخدم',login:'تسجيل دخول',logout:'تسجيل خروج',data_exported:'تصدير بيانات',stock_take_start:'بدء جرد',stock_take_count:'تعديل كمية جرد',stock_take_scan:'مسح باركود بالجرد',stock_take_reason:'سبب فرق الجرد',stock_take_draft:'حفظ جرد الفرع',stock_take_close:'قفل الجرد',stock_take_refresh:'تحديث بيانات الجرد',stock_balance_add:'إضافة رصيد الجرد',stock_balance_edit:'تعديل رصيد مرسل',stock_receipt:'استلام الجرد',stock_receipt_resend:'إعادة إرسال الجرد',stock_receipt_confirm:'تأكيد تسوية الاستلام',stock_signed_control:'التحكم في خصم Signed',stock_signed_bypass:'Signed بدون خصم مخزون',stock_signed_deduction:'خصم رصيد عند Signed',commission_approved:'اعتماد العمولة',commission_unlocked:'فتح اعتماد العمولة',order_discount:'خصم أوردر',order_transfer:'تحويل لشركة شحن',payment_proof_attached:'إرفاق إثبات دفع',chat_message:'رسالة Chat',chat_attachment:'مرفق Chat'}; return map[type]||type||'Activity'; }
+async function logOrderDiscountChange(before, after) {
+  const previous = Number(getOrderMeta(before).discount ?? 0);
+  const current = Number(getOrderMeta(after).discount ?? 0);
+  if (!Number.isFinite(previous) || !Number.isFinite(current) || previous === current) return;
+  await logActivity('order_discount', 'تم تغيير خصم أوردر',
+    `الخصم السابق: ${money(previous)} | الخصم الجديد: ${money(current)} | الإجمالي بعد الخصم: ${money(after.price)}`,
+    getActivityOrderInfo(after));
+}
+
+function hasAuditableOrderChanges(before, submitted) {
+  if (!before) return true;
+  return Object.entries(submitted).some(([field, value]) => {
+    if (!Object.hasOwn(before, field)) return true;
+    if (field !== 'notes') return String(before[field] ?? '') !== String(value ?? '');
+    const comparable = notes => {
+      const meta = getOrderMeta({ notes });
+      delete meta.edit_count;
+      delete meta.secretary_audit_scope;
+      const orderedMeta = Object.fromEntries(Object.entries(meta).sort(([a], [b]) => a.localeCompare(b)));
+      return buildNotesWithOrderMeta(notes, orderedMeta);
+    };
+    return comparable(before.notes) !== comparable(value);
+  });
+}
+
+function activityTypeLabel(type){ const map={order_created:'إضافة أوردر',order_updated:'تعديل أوردر',order_opened:'فتح أوردر',order_note_added:'إضافة ملاحظة',order_cancelled:'إلغاء أوردر',order_collected:'تحصيل أوردر',order_deleted:'حذف أوردر',customer_updated:'تعديل ملف عميل',daily_locked:'قفل يومية',daily_unlocked:'فتح يومية',khazna_shipping_adjusted:'تصحيح مصروفات الشحن',password_changed:'تغيير كلمة مرور',user_management:'إدارة مستخدم',login:'تسجيل دخول',logout:'تسجيل خروج',data_exported:'تصدير بيانات',stock_take_start:'بدء جرد',stock_take_count:'تعديل كمية جرد',stock_take_scan:'مسح باركود بالجرد',stock_take_reason:'سبب فرق الجرد',stock_take_draft:'حفظ جرد الفرع',stock_take_close:'قفل الجرد',stock_take_refresh:'تحديث بيانات الجرد',stock_balance_add:'إضافة رصيد الجرد',stock_balance_edit:'تعديل رصيد مرسل',stock_receipt:'استلام الجرد',stock_receipt_resend:'إعادة إرسال الجرد',stock_receipt_confirm:'تأكيد تسوية الاستلام',stock_signed_control:'التحكم في خصم Signed',stock_signed_bypass:'Signed بدون خصم مخزون',stock_signed_deduction:'خصم رصيد عند Signed',commission_approved:'اعتماد العمولة',commission_unlocked:'فتح اعتماد العمولة',order_discount:'خصم أوردر',order_transfer:'تحويل لشركة شحن',payment_proof_attached:'إرفاق إثبات دفع',}; return map[type]||type||'Activity'; }
 function getAuditActivityIssueText(activity){
   if(!String(activity?.action_type||'').startsWith('secretary_audit_'))return '';
   try{
@@ -2244,7 +2232,7 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'btn_commission_approve', label:'اعتماد العمولة 🔒', group:'Commission 🚩' },
 ];
 const HIDDEN_PERMISSION_FEATURES = new Set([
-  'chat','secretary_audit','btn_financial_audit_main','btn_khazna_financial_audit','btn_khazna_lock'
+  'btn_financial_audit_main','btn_khazna_financial_audit','btn_khazna_lock'
 ]);
 const TREASURY_VIEW_APPROVAL = '__okb_khazna_view_approved_v2';
 const ROLE_BRANCH_FEATURES = {
@@ -2310,13 +2298,11 @@ function getDefaultRolePermissions(role) {
     settings_page:executive,
     users:executive,
     daily_report:true,
-    chat:true,
     doctor_rank_stores:false,
     commission:false,
     commission_settings_room:false,
     btn_commission_approve:false,
     activity_log:false,
-    secretary_audit:executive,
     product_reports:operation || branchRole || accounting,
     // Dashboard export is admin-controlled. Admin still has every permission
     // automatically; other roles receive it only when explicitly selected in
@@ -2387,7 +2373,6 @@ function getTreasuryRoleGrant(role, saved) {
 
 function hasRoleFeature(feature) {
   if(feature==='branches_treasury') return isGlobalTreasuryRole() && hasRoleFeature('btn_branch_khazna');
-  if(feature==='chat') return false; // v300: Chat retired for all roles; no DB changes.
   if (!currentUser) return false;
   if (isAdmin()) return true;
   let userPermissions = currentUser.system_permissions;
@@ -2492,7 +2477,7 @@ function currentPageStillAllowed() {
     ['pendingPage','pending'], ['okbStoresReportPage','stores_report'], ['branchesTreasuryPage','branches_treasury'], ['branchStockPage','branch_stock'],
     ['usersPage','users'],
     ['branchRankPage','daily_report'], ['doctorRankPage','doctor_rank_stores'],
-    ['activityLogPage','activity_log'], ['productReportsPage','product_reports'], ['chatPage','chat'], ['secretaryAuditPage','secretary_audit']
+    ['activityLogPage','activity_log'], ['productReportsPage','product_reports']
   ];
   return checks.every(([pageId, feature]) =>
     document.getElementById(pageId)?.classList.contains('hidden') || hasRoleFeature(feature)
@@ -3412,7 +3397,7 @@ function getDefaultSubscriptionFaq(){return [
 ].map(([question,answer])=>({question,answer}));}
 
 /* v267 — admin-only presentation configuration. Zero writes to orders or accounting tables. */
-const OKB_UI_DEFAULTS=Object.freeze({dashboardLabel:'Dashboard',chatLabel:'Chat',doctorRankLabel:'Doctor Rank',dailyReportLabel:'Daily Report',showDoctorRank:true,showDailyReport:true,subscriptions:getDefaultSubscriptionConfig()});
+const OKB_UI_DEFAULTS=Object.freeze({dashboardLabel:'Dashboard',doctorRankLabel:'Doctor Rank',dailyReportLabel:'Daily Report',showDoctorRank:true,showDailyReport:true,subscriptions:getDefaultSubscriptionConfig()});
 let okbUIConfig={...OKB_UI_DEFAULTS,subscriptions:normalizeSubscriptionConfig(OKB_UI_DEFAULTS.subscriptions),buttonLabels:{},fields:{}};
 let okbUIConfigRequested=false;
 const okbCustomButtonNodes=new Map();
@@ -3424,7 +3409,7 @@ function escapeOKBEditor(value){return escapeHTML(String(value??''));}
 function normalizeOKBUIConfiguration(config){
  const raw=(config&&typeof config==='object'&&!Array.isArray(config))?config:{};
  const out={};
- for(const key of ['dashboardLabel','chatLabel','doctorRankLabel','dailyReportLabel'])out[key]=validOKBUILabel(raw[key],OKB_UI_DEFAULTS[key]);
+ for(const key of ['dashboardLabel','doctorRankLabel','dailyReportLabel'])out[key]=validOKBUILabel(raw[key],OKB_UI_DEFAULTS[key]);
  for(const key of ['showDoctorRank','showDailyReport'])out[key]=typeof raw[key]==='boolean'?raw[key]:OKB_UI_DEFAULTS[key];
  out.buttonLabels={};
  if(raw.buttonLabels&&typeof raw.buttonLabels==='object'&&!Array.isArray(raw.buttonLabels))for(const [key,label] of Object.entries(raw.buttonLabels)){
@@ -3443,7 +3428,7 @@ function normalizeOKBUIConfiguration(config){
 }
 function getOKBTextNode(el){
  // Prefer the existing dedicated text container, leaving icons and unread counters intact.
- const named=el.querySelector('.dashboard-header-label,.logout-header-label,.header-settings-item > span:not(.chat-menu-unread),.okb-stores-report-btn > span,.okb-chat-header-btn .logout-header-label');
+ const named=el.querySelector('.dashboard-header-label,.logout-header-label,.header-settings-item > span,.okb-stores-report-btn > span');
  if(named)return {node:named,kind:'element'};
  let texts=[];
  function collect(parent){for(const n of parent.childNodes){if(n.nodeType===3&&n.textContent.trim())texts.push(n);else if(n.nodeType===1&&n.matches('span:not([id]):not([class]),b:not([id]):not([class])'))collect(n);}}
@@ -3539,7 +3524,6 @@ function applyOKBButtonLabels(){
  // Backwards-compatible v266 keys still function on their named header slots.
  const setText=(selector,text)=>document.querySelectorAll(selector).forEach(el=>{if(el.textContent!==text)el.textContent=text;});
  setText('#dashboardHeaderBtn .dashboard-header-label',okbUIConfig.dashboardLabel);
- setText('#okbChatHeaderLabel',okbUIConfig.chatLabel);
  setText('#doctorRankStoresMenuBtn span',`👨‍⚕️ ${okbUIConfig.doctorRankLabel}`);
  setText('#dailyReportStoresMenuBtn span',`📋 ${okbUIConfig.dailyReportLabel}`);
  const doctorBtn=document.getElementById('doctorRankStoresMenuBtn');if(doctorBtn)doctorBtn.classList.toggle('okb-ui-option-hidden',!okbUIConfig.showDoctorRank);
@@ -4744,129 +4728,6 @@ function clearSelectedOrders() {
 }
 
 
-// ===== Allocate selected orders to Chat =====
-let allocateState={source:'',users:[],selectedUsername:'',sending:false};
-
-function ensureAllocateModal(){
-  let modal=document.getElementById('allocateOrdersModal');
-  if(modal)return modal;
-  modal=document.createElement('div');
-  modal.id='allocateOrdersModal';
-  modal.className='allocate-modal hidden';
-  modal.addEventListener('click',event=>{if(event.target===modal&&!allocateState.sending)closeAllocateModal();});
-  modal.innerHTML=`<div class="allocate-dialog" role="dialog" aria-modal="true" aria-labelledby="allocateOrdersTitle">
-    <div class="allocate-head"><div><h3 id="allocateOrdersTitle">Allocate Orders</h3><p><span class="allocate-count" id="allocateOrdersCount">0 Orders Selected</span> — اختر المستخدم الذي ستُرسل له الأوردرات في Chat.</p></div><button class="allocate-close-x" type="button" onclick="closeAllocateModal()" aria-label="إغلاق">✕</button></div>
-    <div class="allocate-body"><input class="allocate-search" id="allocateUserSearch" type="search" placeholder="Search user by name, username or role..." autocomplete="off" oninput="renderAllocateUsers()"><div class="allocate-users" id="allocateUsersList"><div class="allocate-empty">جاري تحميل المستخدمين...</div></div></div>
-    <div class="allocate-actions"><button class="allocate-cancel" type="button" onclick="closeAllocateModal()">إغلاق</button><button class="doctor-weekly-btn doctor-rank-smart-export-btn allocate-send" id="allocateSendBtn" type="button" onclick="sendAllocatedOrders()" disabled>إرسال</button></div>
-  </div>`;
-  document.body.appendChild(modal);
-  return modal;
-}
-
-function getAllocateSelection(source=allocateState.source){
-  const normalized=String(source||'').toLowerCase();
-  const ids=normalized==='branch'?[...branchSelectedOrderIds]:[...selectedOrderIds];
-  const pool=normalized==='branch'?(Array.isArray(branchOrders)?branchOrders:[]):(Array.isArray(orders)?orders:[]);
-  const byId=new Map(pool.map(order=>[String(order?.id||''),order]));
-  return {ids,orders:ids.map(id=>byId.get(String(id))).filter(Boolean)};
-}
-
-async function openAllocateModal(source){
-  const normalized=String(source||'').toLowerCase()==='branch'?'branch':'dashboard';
-  if(!hasRoleFeature('chat')){alert('Chat غير مضاف لصلاحيات حسابك');return;}
-  if(normalized==='dashboard'&&!isAdmin()){alert('Allocate في Dashboard متاح للأدمن من التحديد الذكي الحالي');return;}
-  const selection=getAllocateSelection(normalized);
-  if(!selection.ids.length){alert('اختر أوردر واحد على الأقل');return;}
-  if(selection.orders.length!==selection.ids.length){alert('تعذر العثور على بعض الأوردرات المحددة. حدّث الصفحة وأعد التحديد.');return;}
-  allocateState={source:normalized,users:[],selectedUsername:'',sending:false};
-  const modal=ensureAllocateModal();
-  const count=document.getElementById('allocateOrdersCount');
-  if(count)count.textContent=`${num(selection.ids.length)} Orders Selected`;
-  const search=document.getElementById('allocateUserSearch');if(search)search.value='';
-  const list=document.getElementById('allocateUsersList');if(list)list.innerHTML='<div class="allocate-empty">جاري تحميل المستخدمين...</div>';
-  const send=document.getElementById('allocateSendBtn');if(send){send.disabled=true;send.textContent='إرسال';}
-  modal.classList.remove('hidden');
-  try{
-    const {data,error}=await supabaseClient.rpc('okb_list_chat_users');
-    if(error)throw error;
-    allocateState.users=(data||[]).filter(user=>user?.active!==false&&String(user?.username||'').trim());
-    renderAllocateUsers();
-    requestAnimationFrame(()=>search?.focus());
-  }catch(error){
-    if(list)list.innerHTML='<div class="allocate-empty">تعذر تحميل المستخدمين.</div>';
-    alert('تعذر تحميل قائمة المستخدمين: '+(error?.message||error));
-  }
-}
-
-function closeAllocateModal(){
-  if(allocateState.sending)return;
-  document.getElementById('allocateOrdersModal')?.classList.add('hidden');
-  allocateState={source:'',users:[],selectedUsername:'',sending:false};
-}
-
-function selectAllocateUser(username){
-  if(allocateState.sending)return;
-  allocateState.selectedUsername=String(username||'');
-  renderAllocateUsers();
-}
-
-function renderAllocateUsers(){
-  const list=document.getElementById('allocateUsersList');if(!list)return;
-  const query=String(document.getElementById('allocateUserSearch')?.value||'').trim().toLowerCase();
-  const filtered=allocateState.users.filter(user=>!query||[user.name,user.username,getRoleDisplayName(user.role)].some(value=>String(value||'').toLowerCase().includes(query)));
-  if(!filtered.length){list.innerHTML='<div class="allocate-empty">لا يوجد مستخدمون مطابقون</div>';}
-  else list.innerHTML=filtered.map(user=>{
-    const username=String(user.username||''),selected=username===allocateState.selectedUsername;
-    const initial=String(user.name||username||'U').trim().charAt(0).toUpperCase();
-    return `<button class="allocate-user-row ${selected?'selected':''}" type="button" onclick="selectAllocateUser('${chatJs(username)}')"><span class="allocate-avatar">${escapeHTML(initial)}</span><span class="allocate-user-meta"><strong>${escapeHTML(user.name||username||'User')}</strong><small>@${escapeHTML(username)} · ${escapeHTML(getRoleDisplayName(user.role))}</small></span><span class="allocate-user-check">✓</span></button>`;
-  }).join('');
-  const send=document.getElementById('allocateSendBtn');if(send)send.disabled=allocateState.sending||!allocateState.selectedUsername;
-}
-
-function buildAllocatedOrderMessage(order){
-  const ticket=getTicketId(order)||order?.order_number||'—';
-  const branch=String(order?.branch||order?.branch_name||order?.shipping_company||order?.shipping_system||'—').trim()||'—';
-  const status=getOrderDisplayStatus(order)||order?.status||'—';
-  const openMarker=order?.id?`\n[OPEN_ORDER:${order.id}]`:'';
-  return `📌 Allocated Order\nالعميل: ${order?.customer_name||'—'}\nTicket ID: ${ticket}\nرقم الأوردر: ${order?.order_number||'—'}\nالموبايل: ${order?.phone||'—'}\nالحالة: ${status}\nالفرع / الشحن: ${branch}\nبواسطة: ${currentUser?.name||currentUser?.username||'—'}${openMarker}`;
-}
-
-async function sendAllocatedOrders(){
-  if(allocateState.sending)return;
-  const receiver=allocateState.users.find(user=>String(user.username||'')===allocateState.selectedUsername);
-  if(!receiver||isDisabledAuditChatAccount(receiver.username)){alert('اختر مستخدمًا أولًا');return;}
-  const selection=getAllocateSelection();
-  if(!selection.ids.length||selection.orders.length!==selection.ids.length){alert('التحديد تغيّر. أغلق النافذة وأعد اختيار الأوردرات.');return;}
-  const button=document.getElementById('allocateSendBtn');
-  allocateState.sending=true;if(button){button.disabled=true;button.textContent='جاري الإرسال...';}
-  try{
-    const payloads=selection.orders.map(order=>({
-      sender_id:String(currentUser?.id||''),sender_username:chatCurrentUsername(),sender_name:String(currentUser?.name||currentUser?.username||'User'),
-      receiver_id:String(receiver.id||''),receiver_username:String(receiver.username||''),receiver_name:String(receiver.name||receiver.username||'User'),
-      message:buildAllocatedOrderMessage(order),attachment_url:null,is_read:false
-    }));
-    const {error}=await supabaseClient.from('chat_messages').insert(payloads);
-    if(error)throw error;
-    const sentCount=payloads.length,receiverName=receiver.name||receiver.username||'User';
-    if(allocateState.source==='branch'){
-      branchSelectedOrderIds.clear();
-      document.getElementById('allocateOrdersModal')?.classList.add('hidden');
-      allocateState={source:'',users:[],selectedUsername:'',sending:false};
-      renderBranchOrders();
-    }else{
-      selectedOrderIds.clear();
-      document.getElementById('allocateOrdersModal')?.classList.add('hidden');
-      allocateState={source:'',users:[],selectedUsername:'',sending:false};
-      renderOrders();
-    }
-    alert(`✅ تم إرسال ${sentCount} أوردر إلى ${receiverName} في Chat`);
-  }catch(error){
-    allocateState.sending=false;
-    if(button){button.disabled=false;button.textContent='إرسال';}
-    alert('تعذر إرسال الأوردرات. لم يتم مسح التحديد: '+(error?.message||error));
-  }
-}
-
 async function deleteSelectedOrders() {
   if (!isAdmin()) {
     alert("غير مسموح بالحذف");
@@ -4983,23 +4844,24 @@ async function deletePaymentImage(imageUrl) {
   if (error) console.error("Delete error:", error);
 }
 
-async function requestPaymentOcrAudit(orderId, proofType, imageUrl, expectedAmount) {
-  if (!OKB_PAYMENT_OCR_ENABLED) return false;
-  if (!orderId || !imageUrl || !['secretary','collection'].includes(proofType)) return false;
-  const token=sessionStorage.getItem('okb_access_token')||'';
-  if(!token)return false;
-  try{
-    const response=await okbFetchWithSessionDeadline(OKB_PAYMENT_OCR_ENDPOINT,{
-      method:'POST',cache:'no-store',
-      headers:{'Content-Type':'application/json',apikey:OKB_SUPABASE_KEY,Authorization:`Bearer ${token}`},
-      body:JSON.stringify({order_id:String(orderId),proof_type:proofType,image_url:String(imageUrl),expected_amount:Math.max(0,Number(expectedAmount||0))})
-    });
-    const payload=await response.json().catch(()=>null);
-    if(!response.ok){console.warn('OCR audit request failed:',payload?.error||response.status);return false;}
-    if(!payload?.audit){console.warn('OCR audit completed without a stored result');return false;}
-    return payload.audit;
-  }catch(error){console.warn('OCR audit request:',error?.message||error);return false;}
+async function attachSavedOrderPaymentProof(file, orderId, previousUrl) {
+  const imageUrl = await uploadPaymentImage(file, orderId);
+  if (!imageUrl) return null;
+
+  try {
+    const update = supabaseClient.from('orders').update({payment_image: imageUrl}).eq('id', orderId);
+    // Keep existing proof objects, including if the write response is lost.
+    const currentProof = previousUrl == null ? update.is('payment_image', null) : update.eq('payment_image', previousUrl);
+    const {data, error} = await currentProof.select('payment_image').maybeSingle();
+    if (error || data?.payment_image !== imageUrl) throw error || new Error('تعذر تأكيد ربط الصورة بالأوردر');
+    return imageUrl;
+  } catch (error) {
+    console.error('Error linking payment proof:', error);
+    alert('تم حفظ بيانات الأوردر، وتعذر تأكيد ربط الإثبات الجديد. حدّث الصفحة وتحقق من الإثبات قبل إعادة المحاولة.');
+    return null;
+  }
 }
+
 
 function previewPaymentImage(input) {
   const file = input.files[0];
@@ -5398,7 +5260,6 @@ function startPostLoginDataLoads() {
       if (result.status === 'rejected') console.error('Background startup load failed:', result.reason);
     });
   });
-  // v300: Chat auto-start disabled (no polling or initial reads).
 }
 
 function getNavigationType(){
@@ -5553,7 +5414,6 @@ async function logout() {
   stopLiveBusinessSync();
   stopActivityLogNotifications();
   stopRolePermissionsSync();
-  stopChatRealtime();
   await touchCurrentUserLastSeen({explicit:true});
   stopLastSeenHeartbeat();
   await stopOnlinePresence();
@@ -5648,10 +5508,6 @@ const selectPageTh = document.getElementById("selectPageOrders")?.closest("th");
 if (selectPageTh) selectPageTh.style.display = isAdmin() ? "" : "none";
 const productReportsBtn = document.getElementById('productReportsHeaderBtn');
 if (productReportsBtn) productReportsBtn.style.display = canViewProductReports() ? 'inline-flex' : 'none';
-const secretaryAuditBtn = document.getElementById('secretaryAuditHeaderBtn');
-if (secretaryAuditBtn) secretaryAuditBtn.style.display = 'inline-flex';
-const chatHeaderBtn = document.getElementById('chatHeaderBtn');
-if (chatHeaderBtn) chatHeaderBtn.classList.toggle('hidden', !hasRoleFeature('chat'));
 const dashboardBtn = document.getElementById('dashboardHeaderBtn');
 if (dashboardBtn) dashboardBtn.style.display = hasRoleFeature('dashboard') ? 'inline-flex' : 'none';
 const storesBtn = document.getElementById('okbStoresHeaderBtn');
@@ -5717,7 +5573,6 @@ document.querySelectorAll('.doctor-rank-page-item').forEach(el => el.classList.t
 document.querySelectorAll('.branches-treasury-page-item').forEach(el => el.classList.toggle('hidden', !hasRoleFeature('branches_treasury')));
 document.querySelectorAll('.commission-page-item').forEach(el => el.classList.toggle('hidden', !hasRoleFeature('commission')));
 document.querySelectorAll('.permission-page-item').forEach(el => el.classList.toggle('hidden', !isAdmin()));
-document.querySelectorAll('.chat-page-item').forEach(el => el.classList.toggle('hidden', !hasRoleFeature('chat')));
 if (settingsHeaderWrap) settingsHeaderWrap.style.display = (hasRoleFeature('settings_root') || canOpenCommissionSettingsRoom) ? 'inline-flex' : 'none';
 const cleanAllDoctorsBtn = document.getElementById('cleanAllDoctorsBtn');
 if (cleanAllDoctorsBtn) cleanAllDoctorsBtn.style.display = isAdmin() ? '' : 'none';
@@ -5742,7 +5597,6 @@ document.querySelectorAll('[data-page="usersPage"]').forEach(el => {
   el.style.display = canOpenUsers ? "" : "none";
 });
 startActivityLogNotifications();
-stopSecretaryAuditNotifications();
 startFinancialAuditNotifications();
 startOnlinePresence();
 startLastSeenHeartbeat();
@@ -6740,8 +6594,7 @@ function canUseReportOrderLink(source){
   if(source==='customer_profile')return true;
   if(source==='product_reports')return hasRoleFeature('product_reports');
   if(source==='doctor_rank_stores')return hasRoleFeature('doctor_rank_stores');
-  if(source==='audit_chat')return hasRoleFeature('chat');
-  return ['stores_report','branches_treasury','pending','activity_log','secretary_audit','daily_report'].includes(source)&&hasRoleFeature(source);
+  return ['stores_report','branches_treasury','pending','activity_log','daily_report'].includes(source)&&hasRoleFeature(source);
 }
 function reportLinkedOrderBranch(order,source,activity){
   const direct=pendingOrderBranch(order);if(direct||source!=='activity_log')return direct;
@@ -6760,7 +6613,7 @@ function canOpenReportLinkedOrder(source,order,activity){
   }
   if(branch)return canOpenPermissionBranch(branch)&&canAccessBranch(branch);
   // Dashboard/company orders are only reachable from pages the current user can already open.
-  return ['secretary_audit','customer_profile','product_reports','daily_report','activity_log','audit_chat'].includes(source)&&hasRoleFeature('dashboard');
+  return ['customer_profile','product_reports','daily_report','activity_log'].includes(source)&&hasRoleFeature('dashboard');
 }
 function openExactOrderTab(source,orderOrId,activityId=''){
   const order=(orderOrId&&typeof orderOrId==='object')?orderOrId:null;
@@ -6997,7 +6850,7 @@ async function exportOKBStoresReportExcel(){
 
 function hideAllPages() {
   if(isLivePageVisible('branchPage'))branchOrdersLoadGeneration++;
-  ["ordersPage", "activityLogPage", "productReportsPage", "branchStockPage", "pendingPage", "okbStoresReportPage", "branchesTreasuryPage", "commissionPage", "analyticsPage", "shippingRankPage", "doctorRankPage", "branchRankPage", "usersPage", "branchsPage", "permissionPage", "branchPage", "khaznaPage", "chatPage", "subscriptionPage", "secretaryAuditPage", "financialAuditPage"].forEach(id => {
+  ["ordersPage", "activityLogPage", "productReportsPage", "branchStockPage", "pendingPage", "okbStoresReportPage", "branchesTreasuryPage", "commissionPage", "analyticsPage", "shippingRankPage", "doctorRankPage", "branchRankPage", "usersPage", "branchsPage", "permissionPage", "branchPage", "khaznaPage", "subscriptionPage", "financialAuditPage"].forEach(id => {
     const el = $(id);
     // Avoid redundant class mutations on pages that are already hidden.
     if (el && !el.classList.contains("hidden")) el.classList.add("hidden");
@@ -7261,13 +7114,9 @@ function openHeaderSettingsPage(page) {
   if (page === 'daily') return showBranchRankPage();
   if (page === 'doctorRank') return showDoctorRankPage();
   if (page === 'permission') return showPermissionPage();
-  if (page === 'chat') return showChatPage();
 }
 
 async function showInitialPermittedPage() {
-  let restoreSecretaryAudit=false;
-  try{restoreSecretaryAudit=sessionStorage.getItem('okb_secretary_audit_restore_v285')==='1';sessionStorage.removeItem('okb_secretary_audit_restore_v285');}catch(_){ }
-  // Secretary Audit retired: do not restore its page even from an old session marker.
   if(okbReportRestorePage())return;
   if (await openOKBAbnormalLinkedOrder()) return;
   let hardRefreshBranchName = '';
@@ -7298,7 +7147,6 @@ async function showInitialPermittedPage() {
   if (hasRoleFeature('settings_root') && hasRoleFeature('daily_report')) return showBranchRankPage();
   if (hasRoleFeature('settings_root') && hasRoleFeature('settings_page')) return showBranchsPage();
   if (hasRoleFeature('settings_root') && hasRoleFeature('users')) return showUsersPage();
-  if (hasRoleFeature('settings_root') && hasRoleFeature('chat')) return showChatPage();
   hideAllPages();
   alert('لا توجد صفحات مخصصة لهذا الحساب. تواصل مع الأدمن لإضافة الصلاحيات.');
 }
@@ -7552,7 +7400,6 @@ function confirmDiscountBeforeOrderSave(scope) {
   if (!discount) return true;
   const originalTotal = cartProductsTotal(scope) + Number(document.getElementById(prefix + 'DeliveryInput')?.value || 0);
   if (discount - originalTotal > FINANCIAL_TOLERANCE) {
-    notifySecretaryBlockedDraft(scope,[`قيمة الخصم ${money(discount)} أكبر من قيمة المنتجات ${money(originalTotal)}`]);
     alert('قيمة الخصم اكبر من قيمة المنتج');
     document.getElementById(prefix + 'DiscountInput')?.focus();
     return false;
@@ -8468,7 +8315,6 @@ orderForm.addEventListener("submit", async (e) => {
   }
 
   if (depositValue <= FINANCIAL_TOLERANCE && (imageFile || existingPaymentImage)) {
-    notifySecretaryBlockedDraft('dashboard',['إثبات دفع سكرتارية مرفق وقيمة Deposit تساوي صفر']);
     alert('⚠️ برجاء إدخال قيمة الـ Deposit المدفوعة في السكرين');
     depositEl?.focus();
     releaseDashboardSubmit();
@@ -8476,7 +8322,6 @@ orderForm.addEventListener("submit", async (e) => {
   }
   
   if (depositValue > 0 && !imageFile && !existingPaymentImage && !(isAdmin()&&editId)) {
-    notifySecretaryBlockedDraft('dashboard',[`Deposit ${money(depositValue)} بدون إرفاق إثبات دفع`]);
     alert(`⚠️ يجب رفع صورة إثبات الدفع (إيصال أو صورة تحويل) لأن المبلغ المدفوع هو ${money(depositValue)}`);
     if (paymentImageInput) paymentImageInput.focus();
     releaseDashboardSubmit();
@@ -8489,7 +8334,6 @@ orderForm.addEventListener("submit", async (e) => {
   }
 
   if (!hasProducts('dash')) {
-    notifySecretaryBlockedDraft('dashboard',['محاولة حفظ أوردر بدون منتجات']);
     alert('أضف منتج واحد على الأقل في الأوردر');
     releaseDashboardSubmit();
     return;
@@ -8503,7 +8347,6 @@ orderForm.addEventListener("submit", async (e) => {
   const delivFee   = Number(document.getElementById("deliveryFee")?.value || 0);
   const totalPrice = Number(document.getElementById("price")?.value || 0);
   if (depositValue < 0 || depositValue - totalPrice > FINANCIAL_TOLERANCE) {
-    notifySecretaryBlockedDraft('dashboard',[depositValue < 0?'Deposit بقيمة سالبة':`Deposit أكبر من قيمة الأوردر بـ ${money(depositValue-totalPrice)}`]);
     alert(depositValue < 0
       ? '❌ قيمة Deposit لا يمكن أن تكون سالبة.'
       : `❌ لا يمكن أن يكون Deposit (${money(depositValue)}) أكبر من قيمة الأوردر (${money(totalPrice)}).`);
@@ -8532,7 +8375,7 @@ orderForm.addEventListener("submit", async (e) => {
     delivery_fee:     delivFee,
     status:           statusEl.value,
     fake_doctor:      statusEl.value === "Fake Doctor",
-    notes:            buildNotesWithOrderMeta((notesEl.value || '').trim() || "لا توجد ملاحظات", { ...getOrderMeta(dashboardEditingOrder), edit_count: dashboardEditingOrder ? getOrderEditCount(dashboardEditingOrder) + 1 : 0, discount: Number(document.getElementById('dashDiscountInput')?.value || 0), ticket_seq_v2: dashboardEditingOrder?getOrderMeta(dashboardEditingOrder).ticket_seq_v2:true, urgent: Boolean(document.getElementById('dashUrgentOrder')?.checked), replacement: Boolean(document.getElementById('dashReplacementOrder')?.checked), error_order:errorOrderSelected, admin_financial_override:isAdmin()&&Boolean(dashboardEditingOrder), secretary_audit_scope:'dashboard', created_by_username:dashboardEditingOrder?(getOrderMeta(dashboardEditingOrder).created_by_username||null):String(currentUser?.username||currentUser?.name||'').trim() }),
+    notes:            buildNotesWithOrderMeta((notesEl.value || '').trim() || "لا توجد ملاحظات", { ...getOrderMeta(dashboardEditingOrder), edit_count: dashboardEditingOrder ? getOrderEditCount(dashboardEditingOrder) + 1 : 0, discount: Number(document.getElementById('dashDiscountInput')?.value || 0), ticket_seq_v2: dashboardEditingOrder?getOrderMeta(dashboardEditingOrder).ticket_seq_v2:true, urgent: Boolean(document.getElementById('dashUrgentOrder')?.checked), replacement: Boolean(document.getElementById('dashReplacementOrder')?.checked), error_order:errorOrderSelected, admin_financial_override:isAdmin()&&Boolean(dashboardEditingOrder), created_by_username:dashboardEditingOrder?(getOrderMeta(dashboardEditingOrder).created_by_username||null):String(currentUser?.username||currentUser?.name||'').trim() }),
     product_names:    document.getElementById("productNames")?.value.trim() || productCartToText(dashProducts),
     branch:           isAdmin() ? (selectedAdminBranch || dashboardEditingOrder?.branch || null) : (dashboardEditingOrder?.branch || null)
   };
@@ -8546,7 +8389,6 @@ orderForm.addEventListener("submit", async (e) => {
   if (!orderData.employee_name || !orderData.doctor_name || !orderData.customer_name 
       || !orderData.phone || !orderData.shipping_company || !orderData.area 
       || !hasValidDashboardPrice || !orderData.status) {
-    notifySecretaryBlockedDraft('dashboard',['بيانات إلزامية ناقصة أثناء محاولة حفظ الأوردر']);
     alert("من فضلك املى كل البيانات");
     releaseDashboardSubmit();
     return;
@@ -8599,44 +8441,23 @@ orderForm.addEventListener("submit", async (e) => {
     }
     
     if (imageFile && orderId) {
-      console.log("📸 Uploading image for order ID:", orderId);
-      
-      if (existingPaymentImage) {
-        await deletePaymentImage(existingPaymentImage);
-      }
-      
-      const imageUrl = await uploadPaymentImage(imageFile, orderId);
-      console.log("📸 Image URL after upload:", imageUrl);
-      
+      const savedProof = result?.data?.[0];
+      const previousUrl = savedProof && Object.hasOwn(savedProof, 'payment_image')
+        ? savedProof.payment_image : existingPaymentImage;
+      const imageUrl = await attachSavedOrderPaymentProof(imageFile, orderId, previousUrl);
       if (imageUrl) {
-        const { error: updateError } = await supabaseClient
-          .from("orders")
-          .update({ payment_image: imageUrl })
-          .eq("id", orderId);
-          
-        if (updateError) {
-          console.error("❌ Error updating payment_image:", updateError);
-          alert("تم حفظ الأوردر ولكن فشل رفع الصورة: " + updateError.message);
-        } else {
-          console.log("✅ Payment image saved successfully!");
-          if (result?.data?.[0]) result.data[0].payment_image = imageUrl;
-          confirmedImageUrl = imageUrl;
-          const proofOrder = { id: orderId, ...orderData };
-          await logActivity('payment_proof_attached','تم إرفاق إثبات دفع للأوردر',`العميل: ${orderData.customer_name} | تم رفع صورة إثبات الدفع`,getActivityOrderInfo(proofOrder));
-          await requestPaymentOcrAudit(orderId,'secretary',imageUrl,orderData.deposit);
-        }
+        if (savedProof) savedProof.payment_image = imageUrl;
+        confirmedImageUrl = imageUrl;
+        const proofOrder = { id: orderId, ...orderData };
+        await logActivity('payment_proof_attached','تم إرفاق إثبات دفع للأوردر','تم رفع صورة إثبات الدفع',getActivityOrderInfo(proofOrder));
       }
     }
     
     const savedOrder = (result && result.data && result.data[0]) ? result.data[0] : { id: orderId, ...orderData };
-    await logActivity(wasEditingOrder ? 'order_updated' : 'order_created', wasEditingOrder ? 'تم تعديل أوردر' : 'تم إضافة أوردر جديد', `العميل: ${orderData.customer_name} | الحالة: ${orderData.status} | الإجمالي: ${money(orderData.price)}${changedOrderDate ? ` | التاريخ الجديد: ${formatEnglishDateTime(changedOrderDate)}` : ''}`, getActivityOrderInfo(savedOrder));
-    if(wasEditingOrder&&dashboardEditingOrder)await recordSecretaryAuditEdit(dashboardEditingOrder,savedOrder,currentUser,'dashboard');
-    const secretaryAudit = analyzeSecretaryOrderInput(savedOrder);
-    if (secretaryAudit.errors.length) await sendAutomatedAuditNotice('secretary', savedOrder, secretaryAudit.errors,{severity:'error',sourceScope:'dashboard'});
-    if (secretaryAudit.warnings.length) await sendAutomatedAuditNotice('secretary', savedOrder, secretaryAudit.warnings,{severity:'warning',sourceScope:'dashboard'});
-    if(wasEditingOrder&&!secretaryAudit.errors.length&&!secretaryAudit.warnings.length)await recordSecretaryAuditResolution(savedOrder,currentUser,'dashboard');
-    const appliedDiscount = Number(document.getElementById('dashDiscountInput')?.value || getOrderMeta(savedOrder).discount || 0);
-    if(appliedDiscount>0) await logActivity('order_discount','تم تطبيق خصم على أوردر',`العميل: ${orderData.customer_name} | قيمة الخصم: ${money(appliedDiscount)} | الإجمالي بعد الخصم: ${money(orderData.price)}`,getActivityOrderInfo(savedOrder));
+    if (!wasEditingOrder || hasAuditableOrderChanges(dashboardEditingOrder, orderData)) {
+      await logActivity(wasEditingOrder ? 'order_updated' : 'order_created', wasEditingOrder ? 'تم تعديل أوردر' : 'تم إضافة أوردر جديد', `الحالة: ${orderData.status} | الإجمالي: ${money(orderData.price)}${changedOrderDate ? ` | التاريخ الجديد: ${formatEnglishDateTime(changedOrderDate)}` : ''}`, getActivityOrderInfo(savedOrder));
+    }
+    await logOrderDiscountChange(dashboardEditingOrder, savedOrder);
     resetForm();
     duplicateCustomerAcknowledgedPhone.dashboard = [];
     if(imageFile) okbEgressAudit.event("save-with-image");
@@ -16316,7 +16137,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (!hasProducts('branch')) {
-      notifySecretaryBlockedDraft('branch',['محاولة حفظ أوردر بدون منتجات']);
       alert('أضف منتج واحد على الأقل في الأوردر');
       releaseBranchSubmit();
       return;
@@ -16337,7 +16157,6 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
     if (branchDepositValue < 0 || branchDepositValue - bTotalPrice > FINANCIAL_TOLERANCE) {
-      notifySecretaryBlockedDraft('branch',[branchDepositValue < 0?'Deposit بقيمة سالبة':`Deposit أكبر من قيمة الأوردر بـ ${money(branchDepositValue-bTotalPrice)}`]);
       alert(branchDepositValue < 0
         ? '❌ قيمة Deposit لا يمكن أن تكون سالبة.'
         : `❌ لا يمكن أن يكون Deposit (${money(branchDepositValue)}) أكبر من قيمة الأوردر (${money(bTotalPrice)}).`);
@@ -16362,7 +16181,7 @@ document.addEventListener('DOMContentLoaded', function() {
       delivery_fee:     bDelivFee,
       status:           editingOrder ? (hasButtonPermission('btn_branch_edit') ? (statEl?.value || editingOrder.status) : editingOrder.status) : (statEl?.value || 'Delivering'),
       fake_doctor:      editingOrder ? Boolean(editingOrder.fake_doctor) : false,
-      notes:            buildNotesWithOrderMeta((notesEl?.value || '').trim() || 'لا توجد ملاحظات', { ...getOrderMeta(editingOrder), edit_count: editingOrder ? getOrderEditCount(editingOrder) + 1 : 0, discount: Number(document.getElementById('branchDiscountInput')?.value || 0), ticket_seq_v2: editingOrder?getOrderMeta(editingOrder).ticket_seq_v2:true, urgent: Boolean(document.getElementById('branchUrgentOrder')?.checked), replacement: Boolean(document.getElementById('branchReplacementOrder')?.checked), error_order:errorOrderSelected, branch_rtd:Boolean(document.getElementById('branchRTDOrder')?.checked), admin_financial_override:isAdmin()&&Boolean(editingOrder), secretary_audit_scope:'branch', created_by_username:editingOrder?(getOrderMeta(editingOrder).created_by_username||null):String(currentUser?.username||currentUser?.name||'').trim() }),
+      notes:            buildNotesWithOrderMeta((notesEl?.value || '').trim() || 'لا توجد ملاحظات', { ...getOrderMeta(editingOrder), edit_count: editingOrder ? getOrderEditCount(editingOrder) + 1 : 0, discount: Number(document.getElementById('branchDiscountInput')?.value || 0), ticket_seq_v2: editingOrder?getOrderMeta(editingOrder).ticket_seq_v2:true, urgent: Boolean(document.getElementById('branchUrgentOrder')?.checked), replacement: Boolean(document.getElementById('branchReplacementOrder')?.checked), error_order:errorOrderSelected, branch_rtd:Boolean(document.getElementById('branchRTDOrder')?.checked), admin_financial_override:isAdmin()&&Boolean(editingOrder), created_by_username:editingOrder?(getOrderMeta(editingOrder).created_by_username||null):String(currentUser?.username||currentUser?.name||'').trim() }),
       product_names:    document.getElementById('bProductNames')?.value.trim() || '',
       branch:           currentBranchName,
       transferred:      editingOrder ? Boolean(editingOrder.transferred) : false
@@ -16376,14 +16195,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const branchPaymentInput = document.getElementById('bPaymentImage');
     const branchPaymentFile = branchPaymentInput?.files?.[0];
     if (Number(orderData.deposit || 0) <= FINANCIAL_TOLERANCE && (branchPaymentFile || branchEditExistingPaymentImage)) {
-      notifySecretaryBlockedDraft('branch',['إثبات دفع سكرتارية مرفق وقيمة Deposit تساوي صفر']);
       alert('⚠️ برجاء إدخال قيمة الـ Deposit المدفوعة في السكرين');
       depEl?.focus();
       releaseBranchSubmit();
       return;
     }
     if (Number(orderData.deposit || 0) > 0 && !branchPaymentFile && !branchEditExistingPaymentImage && !(isAdmin()&&editingOrder)) {
-      notifySecretaryBlockedDraft('branch',[`Deposit ${money(orderData.deposit)} بدون إرفاق إثبات دفع`]);
       checkBranchDepositImageRequirement();
       alert(`⚠️ الأوردر مدفوع بمبلغ ${money(orderData.deposit)} — لازم ترفق سكرين شوت إثبات الدفع قبل حفظ الأوردر`);
       branchPaymentInput?.focus();
@@ -16399,7 +16216,6 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!orderData.employee_name || !orderData.doctor_name || !orderData.customer_name
         || !orderData.phone || !orderData.shipping_company || !orderData.area
         || !hasValidBranchPrice || !orderData.status) {
-      notifySecretaryBlockedDraft('branch',['بيانات إلزامية ناقصة أثناء محاولة حفظ الأوردر']);
       alert('من فضلك املى كل البيانات');
       releaseBranchSubmit();
       return;
@@ -16427,24 +16243,19 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       if (error) throw error;
       const payImgInput = document.getElementById('bPaymentImage');
+      let proofAttached = false;
       if (payImgInput?.files[0] && savedOrder?.id) {
-        const imgUrl = await uploadPaymentImage(payImgInput.files[0], savedOrder.id);
+        const imgUrl = await attachSavedOrderPaymentProof(payImgInput.files[0], savedOrder.id, savedOrder.payment_image);
         if (imgUrl) {
-          if(branchEditExistingPaymentImage) await deletePaymentImage(branchEditExistingPaymentImage);
-          await supabaseClient.from('orders').update({ payment_image: imgUrl }).eq('id', savedOrder.id);
+          proofAttached = true;
           savedOrder.payment_image=imgUrl;
-          await requestPaymentOcrAudit(savedOrder.id,'secretary',imgUrl,savedOrder.deposit);
         }
       }
-      await logActivity(wasEditing?'order_updated':'order_created',wasEditing?'تم تعديل أوردر من صفحة الفرع':'تم إضافة أوردر جديد من الفرع',`العميل: ${orderData.customer_name} | الفرع: ${currentBranchName} | الحالة: ${orderData.status} | الإجمالي: ${money(orderData.price)}${changedOrderDate ? ` | التاريخ الجديد: ${formatEnglishDateTime(changedOrderDate)}` : ''}`,getActivityOrderInfo(savedOrder || editingOrder || orderData));
-      if(wasEditing&&editingOrder&&savedOrder)await recordSecretaryAuditEdit(editingOrder,savedOrder,currentUser,'branch');
-      const secretaryAudit = analyzeSecretaryOrderInput(savedOrder || editingOrder || orderData);
-      if (secretaryAudit.errors.length) await sendAutomatedAuditNotice('secretary', savedOrder || editingOrder || orderData, secretaryAudit.errors,{severity:'error',sourceScope:'branch'});
-      if (secretaryAudit.warnings.length) await sendAutomatedAuditNotice('secretary', savedOrder || editingOrder || orderData, secretaryAudit.warnings,{severity:'warning',sourceScope:'branch'});
-      if(wasEditing&&!secretaryAudit.errors.length&&!secretaryAudit.warnings.length)await recordSecretaryAuditResolution(savedOrder||editingOrder||orderData,currentUser,'branch');
-      const branchDiscount = Number(document.getElementById('branchDiscountInput')?.value || 0);
-      if(branchDiscount>0) await logActivity('order_discount','تم تطبيق خصم على أوردر',`العميل: ${orderData.customer_name} | قيمة الخصم: ${money(branchDiscount)} | الإجمالي بعد الخصم: ${money(orderData.price)}`,getActivityOrderInfo(savedOrder || editingOrder || orderData));
-      if(payImgInput?.files[0]) await logActivity('payment_proof_attached','تم إرفاق إثبات دفع للأوردر',`العميل: ${orderData.customer_name} | تم رفع صورة إثبات الدفع أثناء ${wasEditing?'تعديل':'إضافة'} الأوردر`,getActivityOrderInfo(savedOrder || editingOrder || orderData));
+      if (!wasEditing || hasAuditableOrderChanges(editingOrder, orderData)) {
+        await logActivity(wasEditing?'order_updated':'order_created',wasEditing?'تم تعديل أوردر من صفحة الفرع':'تم إضافة أوردر جديد من الفرع',`الفرع: ${currentBranchName} | الحالة: ${orderData.status} | الإجمالي: ${money(orderData.price)}${changedOrderDate ? ` | التاريخ الجديد: ${formatEnglishDateTime(changedOrderDate)}` : ''}`,getActivityOrderInfo(savedOrder || editingOrder || orderData));
+      }
+      await logOrderDiscountChange(editingOrder, savedOrder || editingOrder || orderData);
+      if(proofAttached) await logActivity('payment_proof_attached','تم إرفاق إثبات دفع للأوردر',`تم رفع صورة إثبات الدفع أثناء ${wasEditing?'تعديل':'إضافة'} الأوردر`,getActivityOrderInfo(savedOrder || editingOrder || orderData));
       branchEditId=null;
       branchEditExistingPaymentImage='';
       duplicateCustomerAcknowledgedPhone.branch = [];
@@ -17521,7 +17332,7 @@ function getOrderFinancialAudit(order) {
   return analyzeOrderFinancials(order);
 }
 
-let financialAuditState = { scope:'branches', mode:'main', rows:[], findings:[], summary:null, label:'كل الفروع', period:'', ocrAudits:[], allOcrAudits:[], allRows:[], boundFrom:'', boundTo:'', restrictedBranch:'' };
+let financialAuditState = { scope:'branches', mode:'main', rows:[], findings:[], summary:null, label:'كل الفروع', period:'', allRows:[], boundFrom:'', boundTo:'', restrictedBranch:'' };
 let financialAuditRefreshPromise = null;
 let financialAuditRefreshQueued = false;
 let financialAuditLiveRefreshTimer = null;
@@ -17580,22 +17391,6 @@ function financialAuditMethodLabel(analysis) {
   return labels[analysis.method] || analysis.method || 'غير محددة';
 }
 
-async function loadPaymentOcrAudits(rows=[]) {
-  if(!OKB_PAYMENT_OCR_ENABLED)return [];
-  const ids=[...new Set(rows.map(order=>String(order?.id||'')).filter(Boolean))];
-  if(!ids.length)return [];
-  // Keep URLs and database planning small when a busy day contains many
-  // orders. All chunks run together instead of one oversized request.
-  const chunks=[];
-  for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));
-  const results=await Promise.all(chunks.map(chunk=>supabaseClient.from('payment_ocr_audits').select('*').in('order_id',chunk).order('updated_at',{ascending:false})));
-  const rowsOut=[];
-  results.forEach(result=>{
-    if(result.error)console.warn('OCR audit results unavailable:',result.error.message);
-    else rowsOut.push(...(result.data||[]));
-  });
-  return rowsOut.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));
-}
 
 function setFinancialAuditLoading(active,message='جاري تحميل ومراجعة البيانات المالية...'){
   const page=document.getElementById('financialAuditPage');
@@ -17674,39 +17469,6 @@ async function loadFinancialAuditNonSignedRange(from,to,restrictedBranch=''){
     offset+=1000;
   }
   return rows;
-}
-
-async function loadPaymentOcrAuditScope(source,scope) {
-  if(!OKB_PAYMENT_OCR_ENABLED)return {audits:[],orders:[]};
-  const dates=String(source?.period||'').match(/\d{4}-\d{2}-\d{2}/g)||[];
-  let query=supabaseClient.from('payment_ocr_audits').select('*').neq('status','verified').order('updated_at',{ascending:false}).limit(1000);
-  if(dates[0])query=query.gte('updated_at',`${dates[0]}T00:00:00+02:00`);
-  if(dates[1])query=query.lte('updated_at',`${dates[1]}T23:59:59.999+02:00`);
-  const auditResult=await query;
-  if(auditResult.error){console.warn('OCR audit scope unavailable:',auditResult.error.message);return {audits:[],orders:[]};}
-  const audits=auditResult.data||[],ids=[...new Set(audits.map(item=>String(item.order_id||'')).filter(Boolean))];
-  if(!ids.length)return {audits:[],orders:[]};
-  const orderResult=await supabaseClient.from('orders').select('*').in('id',ids);
-  if(orderResult.error){console.warn('OCR audit orders unavailable:',orderResult.error.message);return {audits:[],orders:[]};}
-  const expectedBranch=scope==='branch'?currentBranchName:(source?.label&&source.label!=='كل الفروع'?source.label:'');
-  const orders=(orderResult.data||[]).filter(order=>!expectedBranch||pendingOrderBranch(order)===expectedBranch);
-  const allowed=new Set(orders.map(order=>String(order.id)));
-  return {orders,audits:audits.filter(item=>allowed.has(String(item.order_id)))};
-}
-
-function buildPaymentOcrFindings(rows=[],audits=[]) {
-  const orderMap=new Map(rows.map(order=>[String(order.id),order]));
-  return audits.filter(audit=>audit.status!=='verified').map(audit=>{
-    const order=orderMap.get(String(audit.order_id));
-    if(!order)return null;
-    const type=audit.proof_type==='secretary'?'إثبات السكرتارية':'إثبات التحصيل من المندوب';
-    const labels={pending:'مراجعة OCR قيد التنفيذ',mismatch:'اختلاف مبلغ OCR',multiple:'الصورة تحتوي أرقامًا متعددة وتحتاج مراجعة',unreadable:'تعذر قراءة مبلغ واضح من الصورة',service_not_configured:'خدمة OCR غير مفعلة',failed:'تعذر تنفيذ مراجعة OCR'};
-    const amounts=audit.extracted_amount===null||audit.extracted_amount===undefined
-      ? `المسجل ${enMoney(audit.expected_amount||0)} — المقروء غير واضح`
-      : `المسجل ${enMoney(audit.expected_amount||0)} — المقروء ${enMoney(audit.extracted_amount||0)} — الفرق ${enMoney(Math.abs(Number(audit.difference||0)))}`;
-    const latestCollect=getLatestCollectEntry(order);
-    return {severity:['mismatch','multiple'].includes(audit.status)?'error':'warning',issue:`${type}: ${labels[audit.status]||audit.status} | ${amounts}`,order,analysis:analyzeOrderFinancials(order),ticket:getTicketId(order)||order.order_number||'—',branch:pendingOrderBranch(order)||order.branch||'—',actor:order.employee_name||'—',actorRole:audit.proof_type==='collection'?(latestCollect?.role||''):'',at:audit.reviewed_at||audit.updated_at||'',ocr:audit};
-  }).filter(Boolean);
 }
 
 function canAccessMainFinancialAudit(){
@@ -17856,8 +17618,7 @@ async function refreshFinancialAudit(force=false) {
       const [signedCandidates,nonSigned]=await Promise.all([signedPromise,nonSignedPromise]);
       const signedInRange=signedCandidates.filter(order=>isOrderInAccountingDateRange(order,from,to));
       const all=[...signedInRange,...nonSigned].sort((a,b)=>String(getOrderAccountingDateISO(b)).localeCompare(String(getOrderAccountingDateISO(a))));
-      const allOcrAudits=await loadPaymentOcrAudits(all);
-      financialAuditState={...financialAuditState,allRows:all,allOcrAudits,period:`${from} → ${to}`};
+      financialAuditState={...financialAuditState,allRows:all,period:`${from} → ${to}`};
       populateFinancialAuditEmployeeFilter(all);
       configureFinancialAuditView();
       applyFinancialAuditClientFilters();
@@ -17882,11 +17643,9 @@ function applyFinancialAuditClientFilters(){
   const scoped=all.filter(order=>(branch==='all'||pendingOrderBranch(order)===branch)&&(employee==='all'||String(order.employee_name||'')===employee));
   const signed=scoped.filter(order=>String(order.status||'').trim()==='Signed');
   const summary=calculateFinancialSummary(signed,{});
-  const ids=new Set(scoped.map(order=>String(order.id||'')));
-  const ocrAudits=(financialAuditState.allOcrAudits||[]).filter(audit=>ids.has(String(audit.order_id||'')));
-  let findings=[...buildFinancialAuditFindings(signed,summary),...buildPaymentOcrFindings(scoped,ocrAudits)];
+  let findings=buildFinancialAuditFindings(signed,summary);
   if(nonAdminTreasury)findings=findings.filter(item=>!isAdminFinancialAuditFinding(item));
-  financialAuditState={...financialAuditState,rows:scoped,findings,summary,label:branch==='all'?'كل الفروع':branch,ocrAudits};
+  financialAuditState={...financialAuditState,rows:scoped,findings,summary,label:branch==='all'?'كل الفروع':branch};
   renderFinancialAudit();
 }
 function resetFinancialAuditFilters(){
@@ -17906,7 +17665,6 @@ function renderFinancialAudit() {
   const metrics = [
     ['Signed',summary.signedOrdersCount],['إجمالي المبيعات',enMoney(summary.totalSales)],['COD النقدي',enMoney(summary.codCash)],
     ['التحويلات',enMoney(summary.totalTransfers)],['مصروفات الشحن',enMoney(summary.shippingExpenses)],['صافي الكاش',enMoney(summary.recordedNetCash)],
-    ['OCR مطابق',state.ocrAudits.filter(item=>item.status==='verified').length],['OCR يحتاج مراجعة',state.ocrAudits.filter(item=>item.status!=='verified').length]
   ];
   const summaryEl = document.getElementById('financialAuditSummary');
   if (summaryEl) summaryEl.innerHTML = metrics.map(([label,value])=>`<div class="financial-audit-metric"><span>${label}</span><b>${value}</b></div>`).join('');
@@ -17938,7 +17696,7 @@ function getFinancialAuditExportRows() {
   return getFilteredFinancialAuditFindings().map((item,index)=>({
     '#':index+1,'Severity':item.severity==='error'?'Error':'Warning','Ticket ID':item.ticket,'Customer':item.order?.customer_name||'',
     'Branch':item.branch,'Price':item.analysis?.price??'','Deposit':item.analysis?.deposit??'','Collection':item.analysis?.collected??'',
-    'Method':financialAuditMethodLabel(item.analysis),'Issue':item.issue,'OCR Status':item.ocr?.status||'','OCR Expected':item.ocr?.expected_amount??'','OCR Extracted':item.ocr?.extracted_amount??'','OCR Difference':item.ocr?.difference??'','OCR Confidence':item.ocr?.confidence??'','Collected By':item.actor,'Collection Date':item.at?formatEnglishDateTime(item.at):''
+    'Method':financialAuditMethodLabel(item.analysis),'Issue':item.issue,'Collected By':item.actor,'Collection Date':item.at?formatEnglishDateTime(item.at):''
   }));
 }
 
@@ -17979,96 +17737,6 @@ function printFinancialAudit() {
   win.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>Financial Audit</title><style>body{font-family:Tahoma,Arial;padding:18px;color:#111}h1{text-align:center}p{text-align:center} .summary{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:15px 0}.box{border:1px solid #aaa;padding:8px;text-align:center}.box b{display:block;font-size:17px;margin-top:4px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #aaa;padding:5px;text-align:center;font-size:10px}th{background:#0f766e;color:#fff}@media print{@page{size:A4 landscape;margin:8mm}body{padding:0}}</style></head><body><h1>🛡️ Financial Audit — المراجعة المالية</h1><p>${escapeHTML(s.label)} | ${escapeHTML(s.period)}</p><div class="summary"><div class="box">Signed<b>${s.summary?.signedOrdersCount||0}</b></div><div class="box">المبيعات<b>${enMoney(s.summary?.totalSales||0)}</b></div><div class="box">COD<b>${enMoney(s.summary?.codCash||0)}</b></div><div class="box">التحويلات<b>${enMoney(s.summary?.totalTransfers||0)}</b></div><div class="box">صافي الكاش<b>${enMoney(s.summary?.recordedNetCash||0)}</b></div></div><table><thead><tr><th>#</th><th>الخطورة</th><th>Ticket</th><th>العميل</th><th>الفرع</th><th>السعر</th><th>Deposit</th><th>التحصيل</th><th>الطريقة</th><th>المشكلة</th></tr></thead><tbody>${tr}</tbody></table></body></html>`);win.document.close();win.onload=()=>{win.focus();win.print();};
 }
 
-// ===== Secretary Audit: order-entry integrity monitor =====
-let secretaryAuditState = { rows:[], findings:[], from:'', to:'', searchTerm:'' };
-let secretaryAuditLiveRefreshTimer = null;
-let secretaryAuditSearchTimer = null;
-let secretaryAuditSearchToken = 0;
-let secretaryAuditRefreshPromise = null;
-let secretaryAuditRefreshPending = false;
-// Reuse the already-loaded date-range snapshot for direct search only.
-// Manual refresh, opening the page, and realtime refresh always fetch fresh orders.
-let secretaryAuditRangeSnapshot = null;
-let secretaryAuditPageNumber = 1;
-const SECRETARY_AUDIT_PAGE_SIZE = 100;
-const SECRETARY_AUDIT_ACTIONS=['secretary_audit_error','secretary_audit_warning'];
-const SECRETARY_AUDIT_EVENT_ACTIONS=[...SECRETARY_AUDIT_ACTIONS,'secretary_audit_resolved','secretary_audit_edit'];
-const SECRETARY_AUDIT_NOTIFICATION_ACTIONS=[...SECRETARY_AUDIT_EVENT_ACTIONS];
-let secretaryAuditWeeklyCount=0;
-function secretaryAuditSeenIdKey(){return `okb_secretary_audit_seen_${currentUser?.username||currentUser?.id||'user'}`;}
-function parseSecretaryAuditEventInfo(event){
-  try{return JSON.parse(event?.action_details||'{}')||{};}
-  catch(_){return {};}
-}
-function getSecretaryAuditNotificationBranch(order){
-  const branch=String(order?.branch||order?.branch_name||'').trim();
-  return PENDING_BRANCH_NAMES.includes(branch)?branch:'';
-}
-function isSecretaryAuditBranchOrder(order){
-  const branch=getSecretaryAuditNotificationBranch(order);
-  if(!branch)return false;
-  const meta=getOrderMeta(order);
-  return String(meta?.secretary_audit_scope||'').trim().toLowerCase()==='branch';
-}
-function isFourBranchSecretaryAuditEvent(event){
-  const action=String(event?.action_type||'');
-  if(!SECRETARY_AUDIT_NOTIFICATION_ACTIONS.includes(action))return false;
-  const info=parseSecretaryAuditEventInfo(event);
-  if(action!=='secretary_audit_edit'&&String(info?.source_scope||'').trim().toLowerCase()!=='branch')return false;
-  const branch=String(info?.branch||event?.branch_name||'').trim();
-  return action==='secretary_audit_edit'?Boolean(branch):PENDING_BRANCH_NAMES.includes(branch);
-}
-function updateSecretaryAuditBadge(count=secretaryAuditUnreadCount){
-  secretaryAuditUnreadCount=Math.max(0,Number(count)||0);
-  const badge=document.getElementById('secretaryAuditNotification');
-  if(!badge)return;
-  badge.textContent=secretaryAuditUnreadCount>99?'99+':String(secretaryAuditUnreadCount);
-  badge.classList.toggle('hidden',secretaryAuditUnreadCount<1||!hasRoleFeature('secretary_audit'));
-}
-async function refreshSecretaryAuditUnreadCount(){
-  if(!isSecretaryAuditEngineActive()){updateSecretaryAuditBadge(0);return;}
-  const seenId=Number(localStorage.getItem(secretaryAuditSeenIdKey())||0);
-  const {data,error}=await supabaseClient.from('activity_logs').select('id,action_type,action_details,branch_name').in('action_type',SECRETARY_AUDIT_NOTIFICATION_ACTIONS).gt('id',seenId).order('id',{ascending:true}).limit(1000);
-  if(!error)updateSecretaryAuditBadge((data||[]).filter(isFourBranchSecretaryAuditEvent).length);
-}
-async function markSecretaryAuditRead(){
-  if(!isSecretaryAuditEngineActive())return;
-  const {data,error}=await supabaseClient.from('activity_logs').select('id').in('action_type',SECRETARY_AUDIT_NOTIFICATION_ACTIONS).order('id',{ascending:false}).limit(1);
-  if(!error){localStorage.setItem(secretaryAuditSeenIdKey(),String(Number(data?.[0]?.id||0)));updateSecretaryAuditBadge(0);}
-}
-function stopSecretaryAuditNotifications(){
-  if(secretaryAuditRealtimeChannel){try{supabaseClient.removeChannel(secretaryAuditRealtimeChannel);}catch(_){ }secretaryAuditRealtimeChannel=null;}
-  if(secretaryAuditPollingTimer){clearInterval(secretaryAuditPollingTimer);secretaryAuditPollingTimer=null;}
-  updateSecretaryAuditBadge(0);
-}
-function scheduleSecretaryAuditLiveRefresh(){
-  if(!isSecretaryAuditEngineActive())return;
-  clearTimeout(secretaryAuditLiveRefreshTimer);
-  secretaryAuditLiveRefreshTimer=setTimeout(async()=>{
-    if(isSecretaryAuditEngineActive()&&!document.getElementById('secretaryAuditPage')?.classList.contains('hidden')){await refreshSecretaryAudit(false);await markSecretaryAuditRead();}
-  },350);
-}
-async function handleSecretaryAuditOcrNotification(payload){
-  if(!isSecretaryAuditEngineActive())return;
-  const status=String(payload?.new?.status||payload?.old?.status||'');
-  if(!status||status==='pending'||status==='verified')return;
-  const orderId=String(payload?.new?.order_id||payload?.old?.order_id||'').trim();
-  if(!orderId)return;
-  let order=getOrderByIdAny(orderId);
-  if(!order){
-    const result=await supabaseClient.from('orders').select('id,branch,shipping_company,notes').eq('id',orderId).maybeSingle();
-    if(result.error)return;
-    order=result.data;
-  }
-  if(!isSecretaryAuditBranchOrder(order))return;
-  const open=!document.getElementById('secretaryAuditPage')?.classList.contains('hidden');
-  if(open)scheduleSecretaryAuditLiveRefresh();
-  else updateSecretaryAuditBadge(secretaryAuditUnreadCount+1);
-}
-function startSecretaryAuditNotifications(){
-  // Retired feature: intentionally never subscribe or start polling.
-  stopSecretaryAuditNotifications();
-}
 function updateFinancialAuditBadge(count=financialAuditUnreadCount){financialAuditUnreadCount=Math.max(0,Number(count)||0);const badge=document.getElementById('financialAuditNotification');if(!badge)return;badge.textContent=financialAuditUnreadCount>99?'99+':String(financialAuditUnreadCount);badge.classList.toggle('hidden',financialAuditUnreadCount<1||!isAdmin());}
 function markFinancialAuditRead(){localStorage.setItem(`okb_financial_audit_seen_${currentUser?.username||currentUser?.id||'user'}`,new Date().toISOString());updateFinancialAuditBadge(0);}
 function updateFinancialAuditSignedCacheFromRealtime(payload){
@@ -18096,696 +17764,11 @@ function startFinancialAuditNotifications(){
       if(!document.getElementById('financialAuditPage')?.classList.contains('hidden'))scheduleFinancialAuditLiveRefresh();
       else updateFinancialAuditBadge(financialAuditUnreadCount+1);
     });
-  if(OKB_PAYMENT_OCR_ENABLED)channel=channel.on('postgres_changes',{event:'*',schema:'public',table:'payment_ocr_audits'},payload=>{
-    const status=String(payload?.new?.status||payload?.old?.status||'');
-    if(!status)return;
-    if(!document.getElementById('financialAuditPage')?.classList.contains('hidden'))scheduleFinancialAuditLiveRefresh();
-    else if(status!=='pending'&&status!=='verified')updateFinancialAuditBadge(financialAuditUnreadCount+1);
-  });
   channel=channel.on('postgres_changes',{event:'*',schema:'public',table:'orders'},payload=>{
     updateFinancialAuditSignedCacheFromRealtime(payload);
     if(!document.getElementById('financialAuditPage')?.classList.contains('hidden'))scheduleFinancialAuditLiveRefresh();
   });
   financialAuditRealtimeChannel=channel.subscribe();
-}
-
-function analyzeSecretaryOrderInput(order) {
-  const errors = [], warnings = [];
-  const price = Number(getEffectiveOrderPrice(order));
-  const deposit = Number(order?.deposit || 0);
-  const deliveryFee = Number(order?.delivery_fee || 0);
-  const orderMeta = getOrderMeta(order);
-  const courtesyPrepaidOrder = orderMeta.error_order === true || orderMeta.replacement === true;
-  const phoneDigits = String(order?.phone || '').replace(/\D/g, '');
-  const phone2Digits = String(order?.phone2 || '').replace(/\D/g, '');
-  const products = String(order?.product_names || '').trim();
-  const visibleNotes = cleanVisibleOrderNotes(order?.notes || '').trim();
-  const upfrontProof = Boolean(getOrderUpfrontProofUrl(order));
-  if (!String(order?.employee_name || '').trim()) errors.push('اسم الموظف غير مسجل');
-  if (!String(order?.doctor_name || '').trim()) errors.push('اسم الدكتور غير مسجل');
-  if (!String(order?.customer_name || '').trim()) errors.push('اسم العميل غير مسجل');
-  if (phoneDigits.length < 10) errors.push('رقم الموبايل ناقص أو غير صالح');
-  if (!phone2Digits) warnings.push('رقم العميل 2 غير مسجل');
-  if (!String(order?.shipping_company || '').trim()) errors.push('شركة الشحن غير محددة');
-  if (!String(order?.area || '').trim()) errors.push('المنطقة غير مسجلة');
-  if (!products) errors.push('الأوردر بدون منتجات');
-  if (!Number.isFinite(price) || price < 0) errors.push('إجمالي الأوردر غير صالح');
-  if (!Number.isFinite(deliveryFee) || deliveryFee < 0) errors.push('مصروف التوصيل غير صالح أو بقيمة سالبة');
-  if (deposit < 0) errors.push('Deposit بقيمة سالبة');
-  if (Number.isFinite(price) && deposit - price > FINANCIAL_TOLERANCE) errors.push(`Deposit أكبر من قيمة الأوردر بـ ${enMoney(deposit-price)}`);
-  if (!courtesyPrepaidOrder && deposit > FINANCIAL_TOLERANCE && !upfrontProof) errors.push(`تحويل سكرتارية ${enMoney(deposit)} بدون إثبات دفع`);
-  if (!courtesyPrepaidOrder && upfrontProof && deposit <= FINANCIAL_TOLERANCE) warnings.push('إثبات سكرتارية موجود بدون مبلغ Deposit');
-  if (!courtesyPrepaidOrder && Number.isFinite(price) && price < 50 && !visibleNotes) errors.push('أوردر أقل من 50 بدون توضيح هل هو استبدال أم هدية في الملاحظات');
-  try{
-    const parsedProducts=parseReceiptProducts(products);
-    const productsTotal=parsedProducts.reduce((sum,item)=>sum+(Number(item.price||0)*Math.max(1,Number(item.qty||1))),0);
-    const expectedTotal=Math.max(0,productsTotal+Math.max(0,deliveryFee)-Math.max(0,Number(orderMeta.discount||0)));
-    if(parsedProducts.length&&productsTotal>0&&orderMeta.admin_financial_override!==true&&Math.abs(expectedTotal-price)>FINANCIAL_TOLERANCE)errors.push(`الإجمالي المحفوظ ${enMoney(price)} لا يطابق حسبة المنتجات والتوصيل والخصم ${enMoney(expectedTotal)}`);
-  }catch(_){ }
-  if (!String(order?.order_number || '').trim()) warnings.push('رقم الأوردر غير مسجل');
-  return { errors:[...new Set(errors)], warnings:[...new Set(warnings)] };
-}
-function captureSecretaryDraft(scope='dashboard'){
-  const branch=scope==='branch';
-  return {id:'',employee_name:currentUser?.name||'',doctor_name:document.getElementById(branch?'bDoctorName':'doctorName')?.value||'',customer_name:document.getElementById(branch?'bCustomerName':'customerName')?.value||'',phone:document.getElementById(branch?'bPhone':'phone')?.value||'',phone2:document.getElementById(branch?'bPhone2':'phone2')?.value||'',shipping_company:document.getElementById(branch?'bShippingCompany':'shippingCompany')?.value||'',area:document.getElementById(branch?'bArea':'area')?.value||'',price:Number(document.getElementById(branch?'bPrice':'price')?.value||0),deposit:Number(document.getElementById(branch?'bDeposit':'deposit')?.value||0),product_names:document.getElementById(branch?'bProductNames':'productNames')?.value||'',notes:document.getElementById(branch?'bOrderNotes':'orderNotes')?.value||'',branch:branch?currentBranchName:null};
-}
-function notifySecretaryBlockedDraft(scope,issues){if(scope!=='branch')return;void sendAutomatedAuditNotice('secretary',captureSecretaryDraft(scope),issues,{sourceScope:'branch'});}
-
-function buildSecretaryAuditFindings(rows) {
-  const findings=[];
-  (rows||[]).forEach(order=>{
-    const audit=analyzeSecretaryOrderInput(order);
-    const add=(severity,issue)=>findings.push({severity,issue,order,ticket:getTicketId(order)||order.order_number||'—',branch:getSecretaryAuditOrderBranch(order)||order.branch||'—',actor:order.employee_name||'—',created_at:order.updated_at||order.created_at||order.date||''});
-    audit.errors.forEach(issue=>add('error',issue));
-    audit.warnings.forEach(issue=>add('warning',issue));
-  });
-  return findings;
-}
-
-function normalizeSecretaryAuditIdentity(value){
-  return String(value||'').trim().toLowerCase().replace(/[\s\-_]+/g,' ');
-}
-function findSecretaryAuditCorrectedOrder(info,event,rows){
-  const branch=getAuditChatBranch({shipping_company:info.shipping_company||'',branch:info.branch||event?.branch_name||''});
-  if(!branch)return null;
-  const eventTime=new Date(event?.created_at||0).getTime();
-  const phones=[normalizeCustomerPhoneClient(info.phone),normalizeCustomerPhoneClient(info.phone2)].filter(phone=>phone.length>=10);
-  const customer=normalizeSecretaryAuditIdentity(info.customer_name||event?.customer_name);
-  const actor=normalizeSecretaryAuditIdentity(info.actor||event?.user_name||event?.username);
-  return (rows||[]).map(order=>{
-    if(getSecretaryAuditOrderBranch(order)!==branch)return null;
-    const orderTime=new Date(order.created_at||order.updated_at||0).getTime();
-    if(Number.isFinite(eventTime)&&eventTime>0&&Number.isFinite(orderTime)&&orderTime+5000<eventTime)return null;
-    const orderPhones=[normalizeCustomerPhoneClient(order.phone),normalizeCustomerPhoneClient(order.phone2)].filter(phone=>phone.length>=10);
-    const phoneMatch=phones.some(phone=>orderPhones.includes(phone));
-    const customerMatch=Boolean(customer&&customer===normalizeSecretaryAuditIdentity(order.customer_name));
-    const actorMatch=Boolean(actor&&actor===normalizeSecretaryAuditIdentity(order.employee_name));
-    if(!phoneMatch&&!(customerMatch&&actorMatch))return null;
-    return {order,score:(phoneMatch?100:0)+(customerMatch?20:0)+(actorMatch?10:0),time:Number.isFinite(orderTime)?orderTime:Number.MAX_SAFE_INTEGER};
-  }).filter(Boolean).sort((a,b)=>b.score-a.score||a.time-b.time)[0]?.order||null;
-}
-
-function getSecretaryAuditDirectSearchTerm(){
-  const raw=String(document.getElementById('secretaryAuditSearch')?.value||'').trim();
-  const digits=onlyDigits(raw);
-  return digits.length>=5?digits:'';
-}
-function mergeSecretaryAuditRows(baseRows,extraRows){
-  const map=new Map((baseRows||[]).map(row=>[String(row.id),row]));
-  (extraRows||[]).forEach(row=>{if(row?.id!==undefined&&row?.id!==null)map.set(String(row.id),row);});
-  return [...map.values()].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
-}
-async function loadSecretaryAuditDirectSearchOrders(term){
-  if(!term)return [];
-  const fields=['phone','phone2','ticket_id','order_barcode','order_number'];
-  const {data,error}=await supabaseClient.from('orders').select('*').or(fields.map(field=>`${field}.ilike.%${term}%`).join(',')).order('created_at',{ascending:false}).limit(150);
-  if(error){console.warn('Secretary Audit direct search:',error.message);return [];}
-  return (data||[]).filter(order=>PENDING_BRANCH_NAMES.includes(getSecretaryAuditOrderBranch(order)));
-}
-async function loadSecretaryAuditEventOrders(events,existingRows){
-  const existingTickets=new Set((existingRows||[]).map(row=>String(getTicketId(row)||'')).filter(Boolean));
-  const tickets=[...new Set((events||[]).filter(event=>String(event?.action_type||'')==='secretary_audit_edit').map(event=>{
-    const info=parseSecretaryAuditEventInfo(event);
-    return String(info.ticket_id||event.ticket_id||'').trim();
-  }).filter(ticket=>ticket&&!existingTickets.has(ticket)))];
-  if(!tickets.length)return [];
-  const found=[];
-  for(let index=0;index<tickets.length;index+=100){
-    const batch=tickets.slice(index,index+100);
-    const {data,error}=await supabaseClient.from('orders').select('*').in('ticket_id',batch);
-    if(error){console.warn('Secretary Audit edit-order lookup:',error.message);continue;}
-    found.push(...(data||[]));
-  }
-  return found;
-}
-function scheduleSecretaryAuditSearch(){
-  clearTimeout(secretaryAuditSearchTimer);
-  const token=++secretaryAuditSearchToken;
-  secretaryAuditSearchTimer=setTimeout(async()=>{
-    if(token!==secretaryAuditSearchToken)return;
-    const term=getSecretaryAuditDirectSearchTerm();
-    secretaryAuditPageNumber=1;
-    if(term!==String(secretaryAuditState.searchTerm||''))await refreshSecretaryAudit(false,true);
-    else renderSecretaryAudit(true);
-  },180);
-}
-
-async function loadSecretaryAuditRows(reuseRangeSnapshot=false) {
-  if(!isSecretaryAuditEngineActive())return;
-  const today=getCairoDateISO(new Date());
-  const from=document.getElementById('secretaryAuditFrom')?.value||today;
-  const to=document.getElementById('secretaryAuditTo')?.value||today;
-  if(from>to)throw new Error('تاريخ البداية يجب أن يكون قبل تاريخ النهاية');
-  const utcRange=getCairoDateRangeUTC(from,to);
-  if(!utcRange)throw new Error('تعذر تحديد نطاق التاريخ بتوقيت القاهرة');
-  const fromInput=document.getElementById('secretaryAuditFrom'),toInput=document.getElementById('secretaryAuditTo');
-  if(fromInput&&!fromInput.value)fromInput.value=today;if(toInput&&!toInput.value)toInput.value=today;
-  let rows=[];
-  const snapshotKey=`${utcRange.start}|${utcRange.endExclusive}`;
-  if(reuseRangeSnapshot&&secretaryAuditRangeSnapshot?.key===snapshotKey){
-    // A search changes the extra lookup, never the complete base date-range population.
-    rows=secretaryAuditRangeSnapshot.rows.slice();
-  }else{
-    let offset=0;
-    while(true){
-      if(!isSecretaryAuditEngineActive())return;
-      const result=await supabaseClient.from('orders').select('*').gte('created_at',utcRange.start).lt('created_at',utcRange.endExclusive).order('created_at',{ascending:false}).range(offset,offset+999);
-      if(result.error)throw result.error;
-      rows=rows.concat(result.data||[]);
-      if(!result.data||result.data.length<1000)break;
-      offset+=1000;
-    }
-    // Only successful complete range loads are stored; never cache partial results.
-    secretaryAuditRangeSnapshot={key:snapshotKey,rows:rows.slice()};
-  }
-  // Secretary Audit is an internal control for OKB's four branch pages only.
-  // Shipping companies and any external/legacy branch values are excluded from
-  // cards, findings, filters, reports and exports at the shared data source.
-  rows=rows.filter(order=>PENDING_BRANCH_NAMES.includes(getSecretaryAuditOrderBranch(order)));
-  const directSearchTerm=getSecretaryAuditDirectSearchTerm();
-  if(directSearchTerm)rows=mergeSecretaryAuditRows(rows,await loadSecretaryAuditDirectSearchOrders(directSearchTerm));
-  let findings=buildSecretaryAuditFindings(rows);
-  const eventResult=await supabaseClient.from('activity_logs').select('id,action_type,action_details,order_id,ticket_id,customer_name,branch_name,user_name,username,created_at').in('action_type',SECRETARY_AUDIT_EVENT_ACTIONS).gte('created_at',utcRange.start).lt('created_at',utcRange.endExclusive).order('created_at',{ascending:false}).limit(2000);
-  let auditEvents=eventResult.error?[]:(eventResult.data||[]);
-  if(directSearchTerm){
-    const directEventResult=await supabaseClient.from('activity_logs').select('id,action_type,action_details,order_id,ticket_id,customer_name,branch_name,user_name,username,created_at').in('action_type',SECRETARY_AUDIT_EVENT_ACTIONS).or(`ticket_id.ilike.%${directSearchTerm}%,action_details.ilike.%${directSearchTerm}%`).order('created_at',{ascending:false}).limit(2000);
-    if(!directEventResult.error){
-      const byId=new Map(auditEvents.map(event=>[String(event.id),event]));
-      (directEventResult.data||[]).forEach(event=>byId.set(String(event.id),event));
-      auditEvents=[...byId.values()].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
-    }
-  }
-  const eventOrders=await loadSecretaryAuditEventOrders(auditEvents,rows);
-  if(eventOrders.length){
-    rows=mergeSecretaryAuditRows(rows,eventOrders);
-    const knownFindingKeys=new Set(findings.map(item=>`${String(item.order?.id||'')}|${item.severity}|${item.issue}`));
-    buildSecretaryAuditFindings(eventOrders.filter(order=>PENDING_BRANCH_NAMES.includes(getSecretaryAuditOrderBranch(order)))).forEach(item=>{const key=`${String(item.order?.id||'')}|${item.severity}|${item.issue}`;if(!knownFindingKeys.has(key)){knownFindingKeys.add(key);findings.push(item);}});
-  }
-  if(!eventResult.error||auditEvents.length){
-    const seenOrderEvents=new Set();
-    const rowById=new Map(),rowByTicket=new Map();
-    rows.forEach(row=>{
-      const id=String(row?.id||'').trim(),ticket=String(getTicketId(row)||'').trim();
-      if(id)rowById.set(id,row);
-      if(ticket&&!rowByTicket.has(ticket))rowByTicket.set(ticket,row);
-    });
-    const findingEventIds=new Set(findings.map(item=>String(item.event_id||'')).filter(Boolean));
-    const findingTicketIssues=new Set(findings.map(item=>`${String(item.ticket||'')}|${String(item.issue||'')}`));
-    auditEvents.forEach(event=>{
-      let info={};try{info=JSON.parse(event.action_details||'{}');}catch(_){info={issue:event.action_details||'خطأ إدخال مسجل'};}
-      const issues=Array.isArray(info.issues)?info.issues:[info.issue||event.action_details||'خطأ إدخال مسجل'];
-      const lookupId=String(info.order_id||event.order_id||'').trim();
-      const lookupTicket=String(info.ticket_id||event.ticket_id||'').trim();
-      const matched=(lookupId?rowById.get(lookupId):null)||(lookupTicket?rowByTicket.get(lookupTicket):null)||null;
-      const savedOrderId=String(info.order_id||event.order_id||'').trim();
-      if(savedOrderId&&!matched&&event.action_type!=='secretary_audit_edit')return;
-      const eventOrderKey=savedOrderId||String(info.ticket_id||event.ticket_id||'').trim();
-      const keepEveryEdit=event.action_type==='secretary_audit_edit';
-      if(!keepEveryEdit&&eventOrderKey&&seenOrderEvents.has(eventOrderKey))return;
-      if(!keepEveryEdit&&eventOrderKey)seenOrderEvents.add(eventOrderKey);
-      const order=matched||{id:info.order_id||event.order_id||'',customer_name:info.customer_name||event.customer_name||'—',doctor_name:info.doctor_name||'',employee_name:info.registered_by||info.actor||event.user_name||event.username||'—',branch:info.branch||event.branch_name||'—',shipping_company:info.shipping_company||'',phone:info.phone||'',phone2:info.phone2||'',price:Number(info.price||0),deposit:Number(info.deposit||0),status:info.status||'',created_at:event.created_at,order_number:info.order_number||'',ticket_id:info.ticket_id||event.ticket_id||''};
-      const auditBranch=event.action_type==='secretary_audit_edit'?String(info.branch||getSecretaryAuditOrderBranch(order)||order?.branch||order?.shipping_company||'—').trim():getSecretaryAuditOrderBranch(order);
-      if(event.action_type!=='secretary_audit_edit'&&!PENDING_BRANCH_NAMES.includes(auditBranch))return;
-      const correctedOrder=matched||findSecretaryAuditCorrectedOrder(info,event,rows);
-      issues.forEach(issue=>{
-        const severity=(event.action_type==='secretary_audit_resolved'||event.action_type==='secretary_audit_edit')?'resolved':event.action_type==='secretary_audit_warning'?'warning':'error';
-        const ticket=getTicketId(order)||info.ticket_id||event.ticket_id||'—';
-        const eventId=String(event.id||''),ticketIssueKey=`${String(ticket)}|${String(issue)}`;
-        const duplicate=event.action_type==='secretary_audit_edit'?findingEventIds.has(eventId):findingTicketIssues.has(ticketIssueKey);
-        const eventActor=event.action_type==='secretary_audit_edit'?(info.edited_by||info.actor||event.user_name||event.username||'—'):(order.employee_name||info.actor||event.user_name||'—');
-        if(!duplicate){
-          findings.push({severity,issue:String(issue),order,ticket,branch:auditBranch,actor:eventActor,event_id:event.id,corrected_order_id:correctedOrder?.id||'',created_at:event.created_at||order.updated_at||order.created_at||'',action_type:event.action_type,audit_info:event.action_type==='secretary_audit_edit'?info:null,changes:event.action_type==='secretary_audit_edit'&&Array.isArray(info.changes)?info.changes:[]});
-          if(event.action_type==='secretary_audit_edit'&&eventId)findingEventIds.add(eventId);
-          else findingTicketIssues.add(ticketIssueKey);
-        }
-      });
-    });
-  }
-  if(OKB_PAYMENT_OCR_ENABLED){
-    // Optional OCR layer. Disabled in v239 while screenshots remain available
-    // for the dedicated manual review team.
-    const ocrAudits=await loadPaymentOcrAudits(rows);
-    buildPaymentOcrFindings(rows,ocrAudits).forEach(item=>{
-      if(item?.ocr?.proof_type==='secretary'&&item?.ocr?.status==='failed')return;
-      const duplicate=findings.some(existing=>String(existing.order?.id||'')===String(item.order?.id||'')&&String(existing.issue)===String(item.issue));
-      if(!duplicate)findings.push({...item,created_at:item.at||item.ocr?.updated_at||item.order?.updated_at||item.order?.created_at||''});
-    });
-  }
-  findings.sort((a,b)=>new Date(b.created_at||b.order?.updated_at||b.order?.created_at||0)-new Date(a.created_at||a.order?.updated_at||a.order?.created_at||0));
-  secretaryAuditState={rows,findings,from,to,searchTerm:directSearchTerm};
-  secretaryAuditPageNumber=1;
-  populateSecretaryAuditEmployeeFilter();
-}
-
-async function openSecretaryAudit() {
-  // Secretary Audit retired from the application.
-  stopSecretaryAuditNotifications();
-  return;
-  if(!isAdmin()){alert('Secretary Audit للأدمن فقط');return;}
-  if(!hasRoleFeature('secretary_audit')){alert('Secretary Audit غير مضاف لصلاحيات حسابك');return;}
-  const today=getCairoDateISO(new Date());
-  const from=document.getElementById('secretaryAuditFrom'),to=document.getElementById('secretaryAuditTo'),severity=document.getElementById('secretaryAuditSeverityFilter');
-  if(from)from.value=today;if(to)to.value=today;
-  if(severity)severity.value='all';
-  searchableOrderSelects.get('secretaryAuditSeverityFilter')?.syncFromSelect();
-  hideAllPages();
-  document.getElementById('secretaryAuditPage')?.classList.remove('hidden');
-  setActiveMenu('secretaryAuditPage');
-  updateSecretaryAuditEngineUI();
-  if(!isSecretaryAuditEngineActive())return;
-  startSecretaryAuditNotifications();
-  await refreshSecretaryAudit(false);
-  await markSecretaryAuditRead();
-}
-function closeSecretaryAudit(){showInitialPermittedPage();}
-async function refreshSecretaryAudit(markRead=true,reuseRangeSnapshot=false){
-  if(!isSecretaryAuditEngineActive())return false;
-  if(secretaryAuditRefreshPromise){
-    secretaryAuditRefreshPending=true;
-    const currentResult=await secretaryAuditRefreshPromise;
-    if(markRead)await markSecretaryAuditRead();
-    return currentResult;
-  }
-  secretaryAuditRefreshPromise=(async()=>{
-    try{await loadSecretaryAuditRows(reuseRangeSnapshot);if(!isSecretaryAuditEngineActive())return false;renderSecretaryAudit(true);return true;}
-    catch(error){alert('تعذر فحص أخطاء الإدخال: '+(error?.message||error));return false;}
-  })();
-  let success=false;
-  try{success=await secretaryAuditRefreshPromise;}
-  finally{secretaryAuditRefreshPromise=null;}
-  if(secretaryAuditRefreshPending){
-    secretaryAuditRefreshPending=false;
-    success=(await refreshSecretaryAudit(false))&&success;
-  }
-  if(markRead)await markSecretaryAuditRead();
-  return success;
-}
-async function resetSecretaryAuditFilters(){
-  if(!isSecretaryAuditEngineActive())return;
-  secretaryAuditPageNumber=1;
-  const today=getCairoDateISO(new Date());
-  const values={secretaryAuditFrom:today,secretaryAuditTo:today,secretaryAuditBranchFilter:'all',secretaryAuditEmployeeFilter:'all',secretaryAuditSeverityFilter:'all'};
-  Object.entries(values).forEach(([id,value])=>{const element=document.getElementById(id);if(element)element.value=value;});
-  const search=document.getElementById('secretaryAuditSearch');if(search)search.value='';
-  ['secretaryAuditBranchFilter','secretaryAuditEmployeeFilter','secretaryAuditSeverityFilter'].forEach(id=>searchableOrderSelects.get(id)?.syncFromSelect());
-  await refreshSecretaryAudit();
-}
-function getFilteredSecretaryAuditFindings(){
-  const severity=document.getElementById('secretaryAuditSeverityFilter')?.value||'all';
-  const branch=document.getElementById('secretaryAuditBranchFilter')?.value||'all';
-  const employee=document.getElementById('secretaryAuditEmployeeFilter')?.value||'all';
-  const query=normalizeSearchableText(document.getElementById('secretaryAuditSearch')?.value||'');
-  return secretaryAuditState.findings.filter(item=>{
-    if(!((severity==='all'||item.severity===severity)&&(branch==='all'||String(item.branch||'').includes(branch))&&(employee==='all'||String(item.actor||'')===employee)))return false;
-    if(!query)return true;
-    const order=item.order||{};
-    return [item.ticket,item.issue,item.actor,item.branch,order.customer_name,order.phone,order.phone2,order.order_number,order.doctor_name,order.status].some(value=>normalizeSearchableText(value).includes(query));
-  });
-}
-function populateSecretaryAuditEmployeeFilter(){
-  const select=document.getElementById('secretaryAuditEmployeeFilter');if(!select)return;
-  const current=select.value||'all';
-  const names=[...new Set([...(Array.isArray(users)?users.map(user=>user?.name||user?.username):[]),...secretaryAuditState.rows.map(row=>row?.employee_name),...secretaryAuditState.findings.map(item=>item?.actor)].map(value=>String(value||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
-  select.innerHTML='<option value="all">كل الموظفين</option>'+names.map(name=>`<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`).join('');
-  select.value=names.includes(current)?current:'all';
-  searchableOrderSelects.get('secretaryAuditEmployeeFilter')?.syncFromSelect();
-}
-function getSecretaryAuditOrderBranch(order){
-  return getAuditChatBranch(order);
-}
-function getSecretaryAuditBranchOrders(){return secretaryAuditState.rows.filter(order=>PENDING_BRANCH_NAMES.includes(getSecretaryAuditOrderBranch(order)));}
-function getSecretaryAuditTopEmployee(findings){
-  const ordersByActor={};findings.filter(x=>x.severity!=='resolved').forEach(x=>{const key=x.actor||'غير محدد';(ordersByActor[key]||(ordersByActor[key]=new Set())).add(String(x.order?.id||x.ticket||x.event_id||x.issue));});
-  const top=Object.entries(ordersByActor).map(([name,set])=>[name,set.size]).sort((a,b)=>b[1]-a[1])[0];return top?{name:top[0],count:top[1]}:{name:'—',count:0};
-}
-function getSecretaryAuditEditSummary(item){
-  const changes=Array.isArray(item?.changes)?item.changes:[];
-  if(item?.action_type!=='secretary_audit_edit')return {text:String(item?.issue||'—'),details:false};
-  if(!changes.length)return {text:String(item?.issue||'تم تعديل الأوردر'),details:true};
-  if(changes.length===1){
-    const change=changes[0]||{};
-    if(change.field==='product_names')return {text:'تعديل المنتجات',details:true};
-    return {text:`تعديل ${change.label||'البيانات'}`,details:true};
-  }
-  const labels=changes.map(change=>String(change?.label||'').trim()).filter(Boolean);
-  const text=changes.length===2&&labels.length===2?`تعديل ${labels[0]} + ${labels[1]}`:`${changes.length} تعديلات`;
-  return {text,details:true};
-}
-function secretaryAuditProductMap(value){
-  const map=new Map();
-  parseReceiptProducts(String(value||'')).forEach(item=>{
-    const name=String(item?.name||'').trim()||'منتج';
-    const key=name.toLowerCase();
-    const current=map.get(key)||{name,qty:0,price:Number(item?.price||0)};
-    current.qty+=Math.max(0,Number(item?.qty||0));
-    if(Number(item?.price||0)||!current.price)current.price=Number(item?.price||0);
-    map.set(key,current);
-  });
-  return map;
-}
-function renderSecretaryAuditProductDiff(change){
-  const before=secretaryAuditProductMap(change?.before),after=secretaryAuditProductMap(change?.after);
-  const keys=[...new Set([...before.keys(),...after.keys()])];
-  const rows=keys.map(key=>{
-    const oldItem=before.get(key),newItem=after.get(key),name=newItem?.name||oldItem?.name||'منتج';
-    if(!oldItem&&newItem)return `<div class="secretary-audit-product-diff added"><strong>${escapeHTML(name)}</strong><span>تمت الإضافة</span><b>${escapeHTML(String(newItem.qty))} قطعة${newItem.price?` — ${enMoney(newItem.price)}`:''}</b></div>`;
-    if(oldItem&&!newItem)return `<div class="secretary-audit-product-diff removed"><strong>${escapeHTML(name)}</strong><span>تم الحذف</span><b>${escapeHTML(String(oldItem.qty))} قطعة${oldItem.price?` — ${enMoney(oldItem.price)}`:''}</b></div>`;
-    if(oldItem&&newItem&&(oldItem.qty!==newItem.qty||oldItem.price!==newItem.price)){
-      const parts=[];
-      if(oldItem.qty!==newItem.qty)parts.push(`الكمية: ${oldItem.qty} → ${newItem.qty}`);
-      if(oldItem.price!==newItem.price)parts.push(`السعر: ${enMoney(oldItem.price)} → ${enMoney(newItem.price)}`);
-      return `<div class="secretary-audit-product-diff changed"><strong>${escapeHTML(name)}</strong><span>تم التعديل</span><b>${parts.join(' · ')}</b></div>`;
-    }
-    return '';
-  }).filter(Boolean).join('');
-  if(rows)return `<div class="secretary-audit-product-diffs">${rows}</div>`;
-  return `<div class="secretary-audit-before-after"><div><span>قبل التعديل</span><p>${escapeHTML(String(change?.before||'—'))}</p></div><div><span>بعد التعديل</span><p>${escapeHTML(String(change?.after||'—'))}</p></div></div>`;
-}
-function renderSecretaryAuditChangeDetails(change){
-  if(change?.field==='product_names')return renderSecretaryAuditProductDiff(change);
-  return `<div class="secretary-audit-before-after"><div><span>قبل التعديل</span><p>${escapeHTML(String(change?.before??'—'))}</p></div><div><span>بعد التعديل</span><p>${escapeHTML(String(change?.after??'—'))}</p></div></div>`;
-}
-function openSecretaryAuditChangeDetails(eventId){
-  const item=secretaryAuditState.findings.find(finding=>String(finding?.event_id||'')===String(eventId||'')&&finding?.action_type==='secretary_audit_edit');
-  const modal=document.getElementById('secretaryAuditChangeModal'),body=document.getElementById('secretaryAuditChangeBody');
-  if(!item||!modal||!body)return;
-  const info=item.audit_info||{},changes=Array.isArray(item.changes)?item.changes:[];
-  const registeredBy=String(info.registered_by||item.order?.employee_name||'غير محدد');
-  const editedBy=String(info.edited_by||info.actor||item.actor||'غير محدد');
-  const at=item.created_at||item.order?.updated_at||item.order?.created_at||'';
-  const changeContent=changes.length?changes.map(change=>`<section><h4>${escapeHTML(String(change?.label||'تعديل'))}</h4>${renderSecretaryAuditChangeDetails(change)}</section>`).join(''):'<div class="secretary-audit-change-empty">لا توجد تفاصيل حقول محفوظة لهذا التعديل القديم، لكن بيانات منفذ التعديل ووقت الحركة محفوظة بالأعلى.</div>';
-  body.innerHTML=`<div class="secretary-audit-change-meta"><div><span>Ticket ID</span><strong>${escapeHTML(String(item.ticket||'—'))}</strong></div><div><span>وقت التعديل</span><strong>${escapeHTML(formatEnglishDateTime(at))}</strong></div></div><div class="secretary-audit-change-people"><div><span>المسجل الأصلي</span><strong>${escapeHTML(registeredBy)}</strong></div><div><span>تم التعديل بواسطة</span><strong>${escapeHTML(editedBy)}</strong></div></div><div class="secretary-audit-change-list">${changeContent}</div>`;
-  modal.classList.add('open');
-  modal.setAttribute('aria-hidden','false');
-}
-function closeSecretaryAuditChangeDetails(){const modal=document.getElementById('secretaryAuditChangeModal');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');}
-function changeSecretaryAuditPage(delta){
-  const findings=getFilteredSecretaryAuditFindings();
-  const totalPages=Math.max(1,Math.ceil(findings.length/SECRETARY_AUDIT_PAGE_SIZE));
-  secretaryAuditPageNumber=Math.min(totalPages,Math.max(1,secretaryAuditPageNumber+Number(delta||0)));
-  renderSecretaryAudit(false);
-}
-function renderSecretaryAudit(resetPage=false){
-  const state=secretaryAuditState,findings=getFilteredSecretaryAuditFindings(),errors=findings.filter(x=>x.severity==='error').length,warnings=findings.filter(x=>x.severity==='warning').length,resolved=findings.filter(x=>x.severity==='resolved').length,top=getSecretaryAuditTopEmployee(state.findings);
-  const totalOrders=getSecretaryAuditBranchOrders().length;
-  if(resetPage)secretaryAuditPageNumber=1;
-  const totalPages=Math.max(1,Math.ceil(findings.length/SECRETARY_AUDIT_PAGE_SIZE));
-  secretaryAuditPageNumber=Math.min(totalPages,Math.max(1,secretaryAuditPageNumber));
-  const pageStart=(secretaryAuditPageNumber-1)*SECRETARY_AUDIT_PAGE_SIZE;
-  const visibleFindings=findings.slice(pageStart,pageStart+SECRETARY_AUDIT_PAGE_SIZE);
-  const meta=document.getElementById('secretaryAuditMeta');if(meta)meta.textContent=`${state.from} → ${state.to} | ${totalOrders} أوردر في الفروع الأربعة | ${formatEnglishDateTime(new Date().toISOString())}`;
-  const summary=document.getElementById('secretaryAuditSummary');if(summary)summary.innerHTML=[['Total Orders',totalOrders,''],['أوردرات بها مشكلة',new Set(findings.filter(x=>x.severity!=='resolved').map(x=>String(x.order?.id||x.ticket))).size,''],['أخطاء',errors,''],['تنبيهات',warnings,''],['أخطاء تم تعديلها',resolved,''],['أكثر موظف عنده تنبيهات',`${escapeHTML(top.name)} — ${top.count}`,'secretary-audit-top-employee']].map(([l,v,c])=>`<div class="financial-audit-metric ${c}"><span>${l}</span><b>${v}</b></div>`).join('');
-  const verdict=document.getElementById('secretaryAuditVerdict');if(verdict){verdict.className=`financial-audit-verdict ${errors?'bad':'ok'}`;verdict.textContent=errors?`❌ يوجد ${errors} خطأ إدخال يجب تصحيحه قبل خروج الأوردرات للفروع.`:`✅ لا توجد أخطاء إدخال مانعة${warnings?` — يوجد ${warnings} تنبيه للمراجعة`:''}.`;}
-  const body=document.getElementById('secretaryAuditBody');if(!body)return;
-  body.innerHTML=visibleFindings.length?visibleFindings.map((item,index)=>{const o=item.order;const linkedId=o?.id||item.corrected_order_id||'';const openButton=linkedId?`<button class="operation-manager-report-btn" type="button" onclick="openSecretaryAuditOrder('${linkedId}')">فتح الأوردر</button>`:'';const openAction=o?.id?openButton:`<div style="display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;"><span style="color:var(--text-muted);font-weight:800;">محاولة حفظ مرفوضة</span>${openButton}</div>`;const label=item.severity==='error'?'خطأ':item.severity==='resolved'?'تم التعديل':'تنبيه';const auditDate=item.created_at||o?.updated_at||o?.created_at||o?.date||'';const issueSummary=getSecretaryAuditEditSummary(item);const issueCell=`<div class="secretary-audit-issue-summary"><strong>${escapeHTML(issueSummary.text)}</strong></div>`;const detailsCell=issueSummary.details?`<button class="secretary-audit-details-btn" type="button" onclick="openSecretaryAuditChangeDetails('${String(item.event_id||'').replace(/'/g,'\\\'')}')">عرض التفاصيل</button>`:`<span class="secretary-audit-no-details">—</span>`;return `<tr class="financial-audit-row-${item.severity}"><td>${pageStart+index+1}</td><td><span class="audit-severity ${item.severity}">${label}</span></td><td>${escapeHTML(item.ticket)}</td><td>${escapeHTML(o?.customer_name||'—')}</td><td>${escapeHTML(item.actor)}</td><td>${escapeHTML(item.branch)}</td><td>${enMoney(getEffectiveOrderPrice(o))}</td><td>${enMoney(Number(o?.deposit||0))}</td><td class="secretary-audit-issue-cell">${issueCell}</td><td class="secretary-audit-detail-cell">${detailsCell}</td><td class="secretary-audit-date">${escapeHTML(formatEnglishDateTime(auditDate))}</td><td class="secretary-audit-action-cell">${openAction}</td></tr>`;}).join(''):'<tr><td colspan="12" class="empty" style="color:#10b981;font-weight:900;">✅ لا توجد نتائج مطابقة للفلاتر</td></tr>';
-  const pagination=document.getElementById('secretaryAuditPagination');
-  const paginationText=document.getElementById('secretaryAuditPaginationText');
-  const prev=document.getElementById('secretaryAuditPrevPage'),next=document.getElementById('secretaryAuditNextPage');
-  if(pagination)pagination.classList.toggle('hidden',findings.length<=SECRETARY_AUDIT_PAGE_SIZE);
-  if(paginationText)paginationText.textContent=`صفحة ${secretaryAuditPageNumber} من ${totalPages} — ${findings.length} نتيجة`;
-  if(prev)prev.disabled=secretaryAuditPageNumber<=1;
-  if(next)next.disabled=secretaryAuditPageNumber>=totalPages;
-}
-
-async function toggleSecretaryAuditReport(){
-  const panel=document.getElementById('secretaryAuditReportPanel');if(!panel)return;
-  panel.classList.toggle('hidden');if(panel.classList.contains('hidden'))return;
-  const end=new Date(),start=new Date();start.setDate(end.getDate()-6);
-  const result=await supabaseClient.from('activity_logs').select('id,order_id,action_details').in('action_type',SECRETARY_AUDIT_ACTIONS).gte('created_at',start.toISOString()).lte('created_at',end.toISOString()).limit(2000);
-  if(result.error)secretaryAuditWeeklyCount=0;
-  else{
-    const events=(result.data||[]).map(event=>{let info={};try{info=JSON.parse(event.action_details||'{}');}catch(_){ }return {...event,resolved_order_id:String(info.order_id||event.order_id||'').trim()};});
-    const orderIds=[...new Set(events.map(event=>event.resolved_order_id).filter(Boolean))];
-    let existingIds=new Set();
-    if(orderIds.length){const existing=await supabaseClient.from('orders').select('id').in('id',orderIds);if(!existing.error)existingIds=new Set((existing.data||[]).map(row=>String(row.id)));}
-    secretaryAuditWeeklyCount=events.filter(event=>!event.resolved_order_id||existingIds.has(event.resolved_order_id)).length;
-  }
-  renderSecretaryAuditReport();
-}
-function renderSecretaryAuditReport(){
-  const panel=document.getElementById('secretaryAuditReportPanel');if(!panel)return;
-  const current=secretaryAuditState.findings.filter(x=>x.severity!=='resolved'),top=getSecretaryAuditTopEmployee(current),issueCounts={},branchCounts={};
-  current.forEach(x=>{issueCounts[x.issue]=(issueCounts[x.issue]||0)+1;branchCounts[x.branch]=(branchCounts[x.branch]||0)+1;});
-  const topIssue=Object.entries(issueCounts).sort((a,b)=>b[1]-a[1])[0]||['—',0];
-  const affected=new Set(current.map(x=>String(x.order?.id||x.ticket))).size,total=secretaryAuditState.rows.length,rate=total?affected/total*100:0;
-  const cards=[['أكثر موظف عنده تنبيهات',`${top.name} — ${top.count}`],['أكثر نوع خطأ متكرر',`${topIssue[0]} — ${topIssue[1]}`],['أخطاء اليوم',current.length],['أخطاء آخر 7 أيام',secretaryAuditWeeklyCount],['نسبة الأخطاء من الأوردرات',`${rate.toFixed(1)}%`]];
-  const branches=['مدينة نصر','اسكندرية','طنطا','المنصورة'];
-  panel.innerHTML=`<div class="secretary-audit-report-grid">${cards.map(([l,v])=>`<div class="secretary-audit-report-card"><span>${escapeHTML(l)}</span><b>${escapeHTML(String(v))}</b></div>`).join('')}</div><h4>الأخطاء حسب الفرع</h4><div class="secretary-audit-branch-stats">${branches.map(branch=>`<div><span>${branch}</span><b>${branchCounts[branch]||Object.entries(branchCounts).filter(([k])=>k.includes(branch)).reduce((s,[,v])=>s+v,0)}</b></div>`).join('')}</div>`;
-}
-async function exportSecretaryAudit(){
-  if(!isSecretaryAuditEngineActive())return;
-  if(!hasRoleFeature('secretary_audit')){alert('Secretary Audit غير مضاف لصلاحيات حسابك');return;}
-  if(typeof XLSX==='undefined'){alert('مكتبة Excel غير متاحة حاليًا. برجاء إعادة تحميل الصفحة والمحاولة مرة أخرى.');return;}
-  if(!secretaryAuditState?.from||!secretaryAuditState?.to){if(!await refreshSecretaryAudit(false))return;}
-  const state=secretaryAuditState||{rows:[],findings:[],from:'',to:''};
-  const exportedFindings=getFilteredSecretaryAuditFindings();
-  const errors=exportedFindings.filter(item=>item.severity==='error').length;
-  const warnings=exportedFindings.filter(item=>item.severity==='warning').length;
-  const resolved=exportedFindings.filter(item=>item.severity==='resolved').length;
-  const affectedOrders=new Set(exportedFindings.map(item=>String(item.order?.id||item.ticket||''))).size;
-  const overview=[
-    ['Secretary Audit Report',`${state.from||'—'} → ${state.to||'—'}`],
-    ['Total Orders',getSecretaryAuditBranchOrders().length],
-    ['Orders With Issues',affectedOrders],
-    ['Errors',errors],
-    ['Warnings',warnings],
-    ['Resolved',resolved],
-    ['Exported At',formatEnglishDateTime(new Date().toISOString())]
-  ];
-  const headers=['#','Severity','Ticket ID','Order Number','Customer','Doctor','Employee','Branch','Mobile','Price','Deposit','Status','Date','Issue'];
-  const details=exportedFindings.map((item,index)=>{const order=item.order||{};return [index+1,item.severity==='error'?'Error':item.severity==='resolved'?'Resolved':'Warning',item.ticket||getTicketId(order)||'',order.order_number||'',order.customer_name||'',order.doctor_name||'',item.actor||order.employee_name||'',item.branch||pendingOrderBranch(order)||'',order.phone||'',Number(getEffectiveOrderPrice(order)||0),Number(order.deposit||0),order.status||'',formatEnglishDateTime(order.created_at||order.date||''),item.issue||''];});
-  const workbook=XLSX.utils.book_new();
-  const overviewSheet=XLSX.utils.aoa_to_sheet(overview);
-  const findingsSheet=XLSX.utils.aoa_to_sheet([headers,...(details.length?details:[['','','','','','','','','','','','','','No findings in selected period']])]);
-  overviewSheet['!cols']=[{wch:25},{wch:32}];
-  findingsSheet['!cols']=[{wch:6},{wch:12},{wch:14},{wch:14},{wch:24},{wch:22},{wch:20},{wch:18},{wch:16},{wch:13},{wch:13},{wch:16},{wch:24},{wch:55}];
-  XLSX.utils.book_append_sheet(workbook,overviewSheet,'Overview');
-  XLSX.utils.book_append_sheet(workbook,findingsSheet,'Audit Findings');
-  const safeFrom=state.from||'from',safeTo=state.to||'to';
-  XLSX.writeFile(workbook,`Secretary-Audit-${safeFrom}_${safeTo}.xlsx`);
-  try{logActivity('data_exported',`تم تصدير Secretary Audit للفترة ${safeFrom} → ${safeTo} | ${exportedFindings.length} نتيجة`);}catch(_){ }
-}
-
-function secretaryAuditDecision(errorRate){
-  if(errorRate<=2)return 'أداء ممتاز — استمرار ومتابعة دورية';
-  if(errorRate<=5)return 'أداء جيد — يحتاج تنبيه بسيط';
-  if(errorRate<=10)return 'يحتاج خطة تحسين ومتابعة أسبوعية';
-  return 'مراجعة إدارية عاجلة وتدريب إلزامي';
-}
-async function exportSecretaryAuditManagementReport(){
-  if(!isSecretaryAuditEngineActive())return;
-  if(!hasRoleFeature('secretary_audit')){alert('Secretary Audit غير مضاف لصلاحيات حسابك');return;}
-  if(typeof ExcelJS==='undefined'){alert('مكتبة Excel غير متاحة حاليًا. برجاء إعادة تحميل الصفحة والمحاولة مرة أخرى.');return;}
-  if(!secretaryAuditState?.from||!secretaryAuditState?.to){if(!await refreshSecretaryAudit(false))return;}
-  const branchFilter=document.getElementById('secretaryAuditBranchFilter')?.value||'all';
-  const employeeFilter=document.getElementById('secretaryAuditEmployeeFilter')?.value||'all';
-  const severityFilter=document.getElementById('secretaryAuditSeverityFilter')?.value||'all';
-  const allOrders=getSecretaryAuditBranchOrders().filter(order=>(branchFilter==='all'||getSecretaryAuditOrderBranch(order)===branchFilter)&&(employeeFilter==='all'||String(order.employee_name||'')===employeeFilter));
-  const findings=secretaryAuditState.findings.filter(item=>PENDING_BRANCH_NAMES.includes(String(item.branch||''))&&(branchFilter==='all'||item.branch===branchFilter)&&(employeeFilter==='all'||String(item.actor||'')===employeeFilter)&&(severityFilter==='all'||item.severity===severityFilter));
-  const branches=branchFilter==='all'?PENDING_BRANCH_NAMES:[branchFilter];
-  const workbook=new ExcelJS.Workbook();workbook.creator='OKB CRM';workbook.created=new Date();
-  const headerFill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0F766E'}},subFill={type:'pattern',pattern:'solid',fgColor:{argb:'FFDBEAFE'}},white={argb:'FFFFFFFF'},red={argb:'FFDC2626'},green={argb:'FF059669'};
-  const styleSheet=(sheet)=>{sheet.eachRow((row,rowIndex)=>{row.height=rowIndex===1?28:22;row.eachCell({includeEmpty:true},cell=>{cell.font={name:'Calibri',size:11,bold:rowIndex===1,color:rowIndex===1?white:{argb:'FF111827'}};cell.alignment={horizontal:'center',vertical:'middle',wrapText:true};cell.border={top:{style:'thin',color:{argb:'FFD1D5DB'}},bottom:{style:'thin',color:{argb:'FFD1D5DB'}},left:{style:'thin',color:{argb:'FFD1D5DB'}},right:{style:'thin',color:{argb:'FFD1D5DB'}}};if(rowIndex===1)cell.fill=headerFill;});});};
-  const uniqueIssueOrders=(list)=>new Set(list.map(item=>String(item.order?.id||item.ticket||item.event_id||''))).size;
-  const overview=workbook.addWorksheet('Overview');
-  overview.columns=[{width:28},{width:22},{width:22},{width:22},{width:22},{width:42}];
-  overview.addRow(['Secretary Audit Management Report',`${secretaryAuditState.from} → ${secretaryAuditState.to}`,'','','','']);overview.mergeCells('A1:F1');
-  overview.addRow(['Branch','Total Orders','Orders With Errors','Correct Orders','Error Rate','Management Decision']);
-  branches.forEach(branch=>{const branchOrders=allOrders.filter(order=>getSecretaryAuditOrderBranch(order)===branch),branchFindings=findings.filter(item=>item.branch===branch),errorOrders=uniqueIssueOrders(branchFindings),correct=Math.max(0,branchOrders.length-errorOrders),rate=branchOrders.length?errorOrders/branchOrders.length*100:0;overview.addRow([branch,branchOrders.length,errorOrders,correct,rate/100,secretaryAuditDecision(rate)]);overview.getCell(overview.rowCount,5).numFmt='0.0%';});
-  overview.addRow([]);overview.addRow(['Employee','Branch','Total Orders','Error Orders','Error Rate','Decision']);
-  const employeeKeys=[...new Set(allOrders.map(order=>`${getSecretaryAuditOrderBranch(order)}|||${String(order.employee_name||'غير محدد')}`))];
-  employeeKeys.forEach(key=>{const [branch,employee]=key.split('|||'),employeeOrders=allOrders.filter(order=>getSecretaryAuditOrderBranch(order)===branch&&String(order.employee_name||'غير محدد')===employee),employeeFindings=findings.filter(item=>item.branch===branch&&String(item.actor||'غير محدد')===employee),errorOrders=uniqueIssueOrders(employeeFindings),rate=employeeOrders.length?errorOrders/employeeOrders.length*100:0;overview.addRow([employee,branch,employeeOrders.length,errorOrders,rate/100,secretaryAuditDecision(rate)]);overview.getCell(overview.rowCount,5).numFmt='0.0%';});
-  overview.getRow(1).fill=headerFill;overview.getRow(1).font={name:'Calibri',size:14,bold:true,color:white};overview.getRow(2).fill=subFill;overview.getRow(2).font={name:'Calibri',size:11,bold:true};const employeeHeader=branches.length+4;overview.getRow(employeeHeader).fill=subFill;overview.getRow(employeeHeader).font={name:'Calibri',size:11,bold:true};styleSheet(overview);
-  branches.forEach(branch=>{
-    const sheet=workbook.addWorksheet(branch.slice(0,31));
-    sheet.columns=[{width:7},{width:14},{width:16},{width:24},{width:22},{width:22},{width:15},{width:15},{width:16},{width:16},{width:25},{width:52}];
-    const branchFindings=findings.filter(item=>item.branch===branch).sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
-    const branchOrders=allOrders.filter(order=>getSecretaryAuditOrderBranch(order)===branch);
-    sheet.addRow([`${branch} — Secretary Audit`,`${secretaryAuditState.from} → ${secretaryAuditState.to}`]);sheet.mergeCells('A1:L1');
-    sheet.addRow(['Employee','Total Orders','Error Orders','Correct Orders','Error Rate','Management Decision']);
-    const branchEmployees=[...new Set([...branchOrders.map(order=>String(order.employee_name||'غير محدد')),...branchFindings.map(item=>String(item.actor||'غير محدد'))])].sort((a,b)=>a.localeCompare(b,'ar'));
-    branchEmployees.forEach(employee=>{const employeeOrders=branchOrders.filter(order=>String(order.employee_name||'غير محدد')===employee),employeeFindings=branchFindings.filter(item=>String(item.actor||'غير محدد')===employee),errorOrders=uniqueIssueOrders(employeeFindings),correct=Math.max(0,employeeOrders.length-errorOrders),rate=employeeOrders.length?errorOrders/employeeOrders.length*100:0;const row=sheet.addRow([employee,employeeOrders.length,errorOrders,correct,rate/100,secretaryAuditDecision(rate)]);row.getCell(5).numFmt='0.0%';});
-    sheet.addRow([]);
-    const detailsHeaderRow=sheet.rowCount+1;
-    sheet.addRow(['#','Ticket ID','Order Number','Customer','Doctor','Employee','Severity','Status','Price','Deposit','Date & Time','Detected Issue']);
-    const detailsStartRow=sheet.rowCount+1;
-    branchFindings.forEach((item,index)=>{const order=item.order||{},label=item.severity==='error'?'Error':item.severity==='resolved'?'Resolved':'Warning';sheet.addRow([index+1,item.ticket||'',order.order_number||'',order.customer_name||'',order.doctor_name||'',item.actor||order.employee_name||'',label,order.status||'',Number(getEffectiveOrderPrice(order)||0),Number(order.deposit||0),formatEnglishDateTime(item.created_at||order.updated_at||order.created_at||''),item.issue||'']);});
-    if(!branchFindings.length)sheet.addRow(['','','','','','','','','','','','No findings for this branch']);
-    styleSheet(sheet);
-    [2,detailsHeaderRow].forEach(rowIndex=>{sheet.getRow(rowIndex).fill=subFill;sheet.getRow(rowIndex).font={name:'Calibri',size:11,bold:true,color:{argb:'FF111827'}};});
-    branchFindings.forEach((item,index)=>{sheet.getRow(detailsStartRow+index).getCell(7).font={name:'Calibri',size:11,bold:true,color:item.severity==='resolved'?green:red};});
-  });
-  const buffer=await workbook.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),link=document.createElement('a');link.href=url;link.download=`Secretary-Audit-Management-${secretaryAuditState.from}_${secretaryAuditState.to}.xlsx`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);
-  try{logActivity('data_exported',`تم تصدير تقرير Secretary Audit الإداري | ${secretaryAuditState.from} → ${secretaryAuditState.to}`);}catch(_){ }
-}
-function openSecretaryAuditOrder(id){
-  const order=secretaryAuditState.rows.find(row=>String(row.id)===String(id))||secretaryAuditState.findings.map(item=>item.order).find(row=>String(row?.id)===String(id));if(!order)return;
-  openReportOrderTab('secretary_audit',order);
-}
-
-const AUDIT_BOTS={secretary:{username:'secretary-audit',name:'🛡️ Secretary Audit'},financial:{username:'financial-audit',name:'🛡️ Financial Audit'}};
-const auditNoticeThrottle=new Map();
-async function getAuditRecipientUsers(kind,actor=currentUser){
-  let list=Array.isArray(users)?[...users]:[];
-  // Use the same SECURITY DEFINER path as Chat. A normal table select may
-  // legitimately return only the current account under stricter RLS rules.
-  const rpcResult=await supabaseClient.rpc('okb_list_chat_users');
-  if(!rpcResult.error)list=[...list,...(rpcResult.data||[])];
-  else{
-    const tableResult=await supabaseClient.from('user').select('id,name,username,role,active');
-    if(!tableResult.error)list=[...list,...(tableResult.data||[])];
-  }
-  if(actor?.username&&!list.some(user=>String(user.username||'').toLowerCase()===String(actor.username).toLowerCase()))list=[...list,actor];
-  const targetRoles=kind==='secretary'?new Set(['admin','executive_assistant']):new Set(['admin','account_manager']);
-  const actorKey=String(actor?.username||'').trim().toLowerCase();
-  return list.filter(user=>user?.active!==false&&String(user?.username||'').trim()&&(targetRoles.has(getRoleKey(user.role))||String(user.username||'').trim().toLowerCase()===actorKey)).filter((user,index,array)=>array.findIndex(x=>String(x.username||'').toLowerCase()===String(user.username||'').toLowerCase())===index);
-}
-async function recordSecretaryAuditEvent(order,issues,severity='error',actor=currentUser,sourceScope=''){
-  if(!issues?.length||String(sourceScope||'').trim().toLowerCase()!=='branch')return false;
-  const branch=getSecretaryAuditNotificationBranch(order);
-  if(!branch)return false;
-  const info={order_id:order?.id||'',ticket_id:getTicketId(order)||order?.order_number||'',order_number:order?.order_number||'',customer_name:order?.customer_name||'',doctor_name:order?.doctor_name||'',phone:order?.phone||'',phone2:order?.phone2||'',shipping_company:order?.shipping_company||order?.shipping_system||'',branch,source_scope:'branch',actor:actor?.name||actor?.username||'',price:Number(getEffectiveOrderPrice(order)||0),deposit:Number(order?.deposit||0),status:order?.status||'',issues:[...new Set(issues.map(String))]};
-  return logActivity(severity==='warning'?'secretary_audit_warning':'secretary_audit_error',severity==='warning'?'Secretary Audit — تنبيه إدخال':'Secretary Audit — خطأ إدخال',JSON.stringify(info),{order_id:order?.id,ticket_id:info.ticket_id,customer_name:info.customer_name,branch_name:branch});
-}
-function describeSecretaryAuditCorrections(order,previousIssues=[]){
-  const corrections=[];
-  previousIssues.forEach(rawIssue=>{
-    const issue=String(rawIssue||'').trim();
-    if(!issue)return;
-    if(issue.includes('رقم العميل 2 غير مسجل')&&String(order?.phone2||'').trim()){
-      corrections.push(`تم تعديل الأوردر من عدم إدخال رقم الموبايل 2 إلى كتابة رقم الموبايل 2: ${String(order.phone2).trim()}`);
-    }else if(issue.includes('اسم الدكتور')&&String(order?.doctor_name||'').trim()){
-      corrections.push(`تم تصحيح اسم الدكتور إلى: ${String(order.doctor_name).trim()}`);
-    }else if(issue.includes('اسم العميل')&&String(order?.customer_name||'').trim()){
-      corrections.push(`تم تصحيح اسم العميل إلى: ${String(order.customer_name).trim()}`);
-    }else if(issue.includes('رقم الموبايل')&&String(order?.phone||'').trim()){
-      corrections.push(`تم تصحيح رقم الموبايل إلى: ${String(order.phone).trim()}`);
-    }else if(issue.includes('شركة الشحن')&&String(order?.shipping_company||'').trim()){
-      corrections.push(`تم تحديد شركة الشحن: ${String(order.shipping_company).trim()}`);
-    }else if(issue.includes('المنطقة')&&String(order?.area||'').trim()){
-      corrections.push(`تم تصحيح المنطقة إلى: ${String(order.area).trim()}`);
-    }else if(issue.includes('بدون منتجات')&&String(order?.product_names||'').trim()){
-      corrections.push('تم إضافة المنتجات الناقصة إلى الأوردر');
-    }else{
-      corrections.push(`تم تصحيح المشكلة: ${issue}`);
-    }
-  });
-  return [...new Set(corrections)].length? [...new Set(corrections)] : ['تم تعديل الأوردر وتصحيح بياناته'];
-}
-function secretaryAuditComparableValue(order,key){
-  if(key==='price')return Number(getEffectiveOrderPrice(order)||0);
-  if(key==='deposit'||key==='quantity'||key==='delivery_fee')return Number(order?.[key]||0);
-  if(key==='notes')return cleanVisibleOrderNotes(order?.notes||'').trim();
-  if(key==='discount')return Number(getOrderMeta(order).discount||0);
-  return String(order?.[key]??'').trim();
-}
-function formatSecretaryAuditChangeValue(key,value){
-  if(['price','deposit','delivery_fee','discount'].includes(key))return enMoney(Number(value||0));
-  if(key==='quantity')return String(Number(value||0));
-  const text=String(value??'').trim();
-  return text||'—';
-}
-function getSecretaryAuditOrderChanges(before,after){
-  const fields=[
-    ['customer_name','اسم العميل'],['doctor_name','اسم الدكتور'],['order_number','رقم الأوردر'],['phone','الموبايل'],['phone2','الموبايل 2'],
-    ['shipping_company','شركة الشحن'],['area','المنطقة'],['product_names','المنتجات'],['quantity','الكمية'],['price','السعر'],['deposit','Deposit'],
-    ['delivery_fee','خدمة التوصيل'],['discount','الخصم'],['status','الحالة'],['notes','الملاحظات']
-  ];
-  return fields.map(([key,label])=>{
-    const oldValue=secretaryAuditComparableValue(before,key),newValue=secretaryAuditComparableValue(after,key);
-    return String(oldValue)===String(newValue)?null:{field:key,label,before:formatSecretaryAuditChangeValue(key,oldValue),after:formatSecretaryAuditChangeValue(key,newValue)};
-  }).filter(Boolean);
-}
-async function recordSecretaryAuditEdit(before,after,actor=currentUser,sourceScope=''){
-  if(!before||!after||!isSecretary())return false;
-  const changes=getSecretaryAuditOrderChanges(before,after);
-  if(!changes.length)return false;
-  const branch=getSecretaryAuditOrderBranch(after)||getSecretaryAuditOrderBranch(before)||String(after?.branch||before?.branch||after?.shipping_company||before?.shipping_company||'').trim()||'غير محدد';
-  const beforeMeta=getOrderMeta(before);
-  const registeredUsername=String(beforeMeta.created_by_username||'').trim();
-  const creatorUser=registeredUsername?(users||[]).find(user=>String(user?.username||'').trim().toLowerCase()===registeredUsername.toLowerCase()):null;
-  const registeredBy=String(creatorUser?.name||registeredUsername||before?.employee_name||'غير محدد').trim()||'غير محدد';
-  const editedBy=String(actor?.name||actor?.username||'Secretary').trim();
-  const editedUsername=String(actor?.username||'').trim();
-  const details=changes.map(change=>`${change.label}: ${change.before} → ${change.after}`).join(' | ');
-  const identity=`مسجل بواسطة: ${registeredBy}${registeredUsername&&registeredUsername!==registeredBy?` (${registeredUsername})`:''} | عدّل بواسطة: ${editedBy}${editedUsername&&editedUsername!==editedBy?` (${editedUsername})`:''}`;
-  const ticket=getTicketId(after)||getTicketId(before)||after?.order_number||before?.order_number||'';
-  const info={
-    order_id:after?.id||before?.id||'',ticket_id:ticket,order_number:after?.order_number||before?.order_number||'',customer_name:after?.customer_name||before?.customer_name||'',doctor_name:after?.doctor_name||before?.doctor_name||'',
-    phone:after?.phone||before?.phone||'',phone2:after?.phone2||before?.phone2||'',shipping_company:after?.shipping_company||before?.shipping_company||'',branch,source_scope:String(sourceScope||'').trim().toLowerCase(),
-    actor:editedBy,edited_by:editedBy,edited_username:editedUsername,registered_by:registeredBy,registered_username:registeredUsername,price:Number(getEffectiveOrderPrice(after)||0),deposit:Number(after?.deposit||0),status:after?.status||'',changes,
-    issues:[`${identity} | ${details}`]
-  };
-  const saved=await logActivity('secretary_audit_edit','Secretary Audit — تم تعديل الأوردر',JSON.stringify(info),{order_id:after?.id||before?.id,ticket_id:ticket,customer_name:info.customer_name,branch_name:branch});
-  if(saved&&!document.getElementById('secretaryAuditPage')?.classList.contains('hidden'))scheduleSecretaryAuditLiveRefresh();
-  return saved;
-}
-
-async function recordSecretaryAuditResolution(order,actor=currentUser,sourceScope=''){
-  if(String(sourceScope||'').trim().toLowerCase()!=='branch')return false;
-  const ticket=getTicketId(order)||order?.order_number||'';
-  if(!ticket||!order?.id)return false;
-  const latest=await supabaseClient.from('activity_logs').select('id,action_type,action_details').in('action_type',SECRETARY_AUDIT_EVENT_ACTIONS).eq('ticket_id',String(ticket)).order('id',{ascending:false}).limit(50);
-  if(latest.error){console.error('Secretary Audit resolution lookup failed:',latest.error);return false;}
-  const scopedEvents=(latest.data||[]).filter(event=>String(parseSecretaryAuditEventInfo(event)?.source_scope||'').trim().toLowerCase()==='branch');
-  if(!scopedEvents.length||scopedEvents[0].action_type==='secretary_audit_resolved')return false;
-  const unresolvedEvents=[];
-  for(const event of scopedEvents){
-    if(event.action_type==='secretary_audit_resolved')break;
-    unresolvedEvents.push(event);
-  }
-  const previousIssues=[...new Set(unresolvedEvents.flatMap(event=>{
-    let previousInfo={};
-    try{previousInfo=JSON.parse(event.action_details||'{}');}
-    catch(_){previousInfo={issues:[event.action_details||'خطأ إدخال سابق']};}
-    return Array.isArray(previousInfo.issues)?previousInfo.issues:[];
-  }).map(value=>String(value||'').trim()).filter(Boolean))];
-  if(!previousIssues.length)return false;
-  const corrections=describeSecretaryAuditCorrections(order,previousIssues);
-  const branch=getSecretaryAuditNotificationBranch(order);
-  if(!branch)return false;
-  const info={order_id:order.id,ticket_id:ticket,order_number:order.order_number||'',customer_name:order.customer_name||'',doctor_name:order.doctor_name||'',phone:order.phone||'',phone2:order.phone2||'',shipping_company:order.shipping_company||order.shipping_system||'',branch,source_scope:'branch',actor:actor?.name||actor?.username||'',price:Number(getEffectiveOrderPrice(order)||0),deposit:Number(order.deposit||0),status:order.status||'',issues:corrections};
-  const saved=await logActivity('secretary_audit_resolved','Secretary Audit — تم تعديل الخطأ',JSON.stringify(info),{order_id:order.id,ticket_id:ticket,customer_name:info.customer_name,branch_name:branch});
-  if(saved){
-    await sendAutomatedAuditNotice('secretary',order,corrections,{severity:'resolved',recordEvent:false,actor,sourceScope:'branch'});
-    if(!document.getElementById('secretaryAuditPage')?.classList.contains('hidden'))scheduleSecretaryAuditLiveRefresh();
-  }
-  return saved;
-}
-function getAuditChatBranch(order){
-  // A selected external carrier wins over a stale branch assignment after transfer.
-  const shipping=String(order?.shipping_company||order?.shipping_system||'').trim();
-  const key=normalizeProductReportBranch(shipping||order?.branch||order?.branch_name||'');
-  const branch={'nasr-city':'مدينة نصر',alexandria:'اسكندرية',tanta:'طنطا',mansoura:'المنصورة'}[key];
-  return typeof branch==='string'&&PENDING_BRANCH_NAMES.includes(branch)?branch:'';
-}
-
-function isDisabledAuditChatAccount(username){
-  return Object.values(AUDIT_BOTS).some(bot => bot.username===String(username||'').trim().toLowerCase());
-}
-function isBranchAuditChatMessage(row){
-  // v262: Audit bots are never visible in human chat, including historical messages.
-  return !isDisabledAuditChatAccount(row?.sender_username)&&!isDisabledAuditChatAccount(row?.receiver_username);
-}
-
-async function sendAutomatedAuditNotice(kind,order,issues,options={}){
-  // v249: Automatic Financial/Secretary Audit chat delivery is disabled by management decision.
-  // Keep Secretary Audit activity records intact; do not write audit bot messages to chat_messages.
-  if(!order||!issues?.length)return false;
-  const severity=String(options.severity||'error').toLowerCase();
-  const sourceScope=String(options.sourceScope||'').trim().toLowerCase();
-  if(kind==='secretary'&&sourceScope!=='branch')return true;
-  const branch=kind==='secretary'?getSecretaryAuditNotificationBranch(order):getAuditChatBranch(order);
-  if(kind==='secretary'&&!branch)return true;
-  const key=`${kind}:${severity}:${branch||'external'}:${order.id||order.phone}:${issues.join('|')}`;
-  const last=auditNoticeThrottle.get(key)||0;
-  if(Date.now()-last<120000)return true;
-  auditNoticeThrottle.set(key,Date.now());
-  try{
-    if(kind==='secretary'&&options.recordEvent!==false&&severity!=='resolved')
-      await recordSecretaryAuditEvent(order,issues,severity,options.actor||currentUser,sourceScope);
-    return true;
-  }catch(error){console.error('Audit event:',error?.message||error);return false;}
 }
 
 function getKhaznaUpfrontTransfersTotal() {
@@ -19935,7 +18918,6 @@ async function confirmCollectOrder() {
   const currentOrder = getOrderByIdAny(_collectOrderId);
 
   if (isCollectionTransfer && !proofFile && !_collectExistingProof) {
-    void sendAutomatedAuditNotice('financial', currentOrder, ['طريقة التحصيل تحويل بدون إرفاق إثبات دفع']);
     alert('⚠️ لازم ترفق إثبات الدفع الأول لو طريقة الدفع Instapay أو Wallet.');
     if (proofInput) proofInput.focus();
     return;
@@ -19986,7 +18968,6 @@ async function confirmCollectOrder() {
     renderCollectionValidation(collectionValidation);
     if (collectionValidation.errors.length) {
       const validationMessage = collectionValidation.errors.join(' | ');
-      void sendAutomatedAuditNotice('financial', currentOrder, collectionValidation.errors);
       if (!isAdmin()) {
         await logActivity(
           'collection_validation_blocked',
@@ -20081,11 +19062,6 @@ async function confirmCollectOrder() {
     if (error) throw error;
     if (!savedCollection || savedCollection.length !== 1)
       throw new Error('تم تعديل التحصيل من جلسة أخرى؛ حدّث الصفحة وراجع آخر بيانات الأوردر');
-
-    if (isCollectionTransfer && proofUrl) {
-      const expectedTransferAmount = isCashTransfer ? transferAmount : sales;
-      await requestPaymentOcrAudit(_collectOrderId,'collection',proofUrl,expectedTransferAmount);
-    }
 
     [branchOrders, khaznaOrders, orders].forEach(arr => {
       if (!Array.isArray(arr)) return;
@@ -20774,380 +19750,6 @@ async function startNewOrderForCustomer() {
 }
 
 // ============================================================
-// ===== CHAT - REALTIME USER MESSAGING =====
-let chatUsers = [];
-let chatSelectedUser = null;
-let chatMessages = [];
-let chatRealtimeChannel = null;
-let chatPollingTimer = null;
-let chatReconnectTimer = null;
-let chatAttachmentFile = null;
-let chatSchemaWarningShown = false;
-let chatUnreadOnly = false;
-
-function chatCurrentUsername(){ return String(currentUser?.username || currentUser?.id || '').trim(); }
-function chatUserKey(user){ return String(user?.username || user?.id || '').trim(); }
-function chatJs(value){ return String(value ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/[\r\n]/g,' '); }
-
-function updateChatUnreadBadge(count){
-  const value = Math.max(0, Number(count || 0));
-  ['chatUnreadBadge','settingsChatUnreadBadge'].forEach(id=>{
-    const badge=document.getElementById(id);if(!badge)return;
-    badge.textContent=value>99?'99+':String(value);
-    badge.classList.toggle('hidden',value<1);
-  });
-  const filterCount=document.getElementById('chatUnreadFilterCount');
-  if(filterCount)filterCount.textContent=value>99?'99+':String(value);
-}
-
-function toggleChatUnreadFilter(){
-  chatUnreadOnly=!chatUnreadOnly;
-  document.getElementById('chatUnreadFilterBtn')?.classList.toggle('active',chatUnreadOnly);
-  renderChatUsers();
-}
-
-function applyChatConversationMetadata(rows){
-  const me=chatCurrentUsername(),byUser=new Map();
-  (rows||[]).filter(isBranchAuditChatMessage).forEach(row=>{
-    const sender=String(row.sender_username||''),receiver=String(row.receiver_username||'');
-    const other=sender===me?receiver:sender;
-    if(!other)return;
-    const current=byUser.get(other);
-    if(!current||new Date(row.created_at||0)>new Date(current.created_at||0))byUser.set(other,row);
-  });
-  chatUsers.forEach(user=>{
-    const last=byUser.get(chatUserKey(user));
-    user._lastMessageAt=last?.created_at||'';
-    user._lastMessagePreview=last?.message||((last?.attachment_url)?'📎 مرفق':'');
-  });
-}
-
-async function loadChatConversationMetadata(){
-  const me=chatCurrentUsername();if(!me)return;
-  const columns='id,sender_username,receiver_username,message,attachment_url,is_read,created_at';
-  const [sent,received]=await Promise.all([
-    supabaseClient.from('chat_messages').select(columns).eq('sender_username',me).neq('receiver_username','financial-audit').neq('receiver_username','secretary-audit').order('created_at',{ascending:false}).limit(5000),
-    supabaseClient.from('chat_messages').select(columns).eq('receiver_username',me).neq('sender_username','financial-audit').neq('sender_username','secretary-audit').order('created_at',{ascending:false}).limit(5000)
-  ]);
-  if(sent.error||received.error){handleChatSchemaError(sent.error||received.error);return;}
-  const rows=[...(sent.data||[]),...(received.data||[])];
-  applyChatConversationMetadata(rows);
-  const unreadRows=(received.data||[]).filter(row=>row.is_read===false&&isBranchAuditChatMessage(row));
-  const counts={};
-  unreadRows.forEach(row=>{const key=String(row.sender_username||'');counts[key]=(counts[key]||0)+1;});
-  chatUsers.forEach(user=>{user._unread=counts[chatUserKey(user)]||0;});
-  updateChatUnreadBadge(unreadRows.length);
-}
-
-function handleChatSchemaError(error){
-  console.warn('Chat:', error?.message || error);
-  if (chatSchemaWarningShown) return;
-  chatSchemaWarningShown = true;
-  alert('ميزة Chat تحتاج تشغيل ملف chat_setup.sql في Supabase أولاً.');
-}
-
-async function refreshChatUnreadCount(){
-  if (!currentUser) return updateChatUnreadBadge(0);
-  const me = chatCurrentUsername();
-  const { data, error } = await supabaseClient.from('chat_messages').select('id,sender_username,receiver_username,message,attachment_url,created_at').eq('receiver_username', me).eq('is_read', false).neq('sender_username','financial-audit').neq('sender_username','secretary-audit');
-  if (error) { handleChatSchemaError(error); return; }
-  const visibleRows=(data || []).filter(isBranchAuditChatMessage);
-  updateChatUnreadBadge(visibleRows.length);
-  const counts = {};
-  visibleRows.forEach(row => {
-    const key=String(row.sender_username||'');counts[key]=(counts[key]||0)+1;
-    const user=chatUsers.find(item=>chatUserKey(item)===key);
-    if(user&&(!user._lastMessageAt||new Date(row.created_at||0)>new Date(user._lastMessageAt||0))){user._lastMessageAt=row.created_at||'';user._lastMessagePreview=row.message||((row.attachment_url)?'📎 مرفق':'');}
-  });
-  chatUsers.forEach(user => { user._unread = counts[chatUserKey(user)] || 0; });
-  if (!document.getElementById('chatPage')?.classList.contains('hidden')) renderChatUsers();
-}
-
-function stopChatRealtime(){
-  if (chatRealtimeChannel) { try { supabaseClient.removeChannel(chatRealtimeChannel); } catch(e){} }
-  chatRealtimeChannel = null;
-  if (chatPollingTimer) clearInterval(chatPollingTimer);
-  chatPollingTimer = null;
-  if (chatReconnectTimer) clearTimeout(chatReconnectTimer);
-  chatReconnectTimer = null;
-  updateChatUnreadBadge(0);
-}
-
-function isChatConversationActuallyOpen(){
-  const page=document.getElementById('chatPage');
-  if(!page||page.classList.contains('hidden')||!chatSelectedUser)return false;
-  return !isMobileFoundationViewport()||page.classList.contains('mobile-conversation-open');
-}
-
-function getDefaultChatUser(){
-  const ordered=[...chatUsers].sort((a,b)=>{
-    const aTime=a._lastMessageAt?new Date(a._lastMessageAt).getTime():0;
-    const bTime=b._lastMessageAt?new Date(b._lastMessageAt).getTime():0;
-    if(aTime!==bTime)return bTime-aTime;
-    return String(a.name||a.username||'').localeCompare(String(b.name||b.username||''),'ar');
-  });
-  return ordered.find(user=>Number(user._unread||0)>0)||ordered[0]||null;
-}
-
-function startChatRealtime(){
-  stopChatRealtime();
-  return; // v300: Never subscribe or poll for retired Chat.
-  if (!currentUser) return;
-  const me = chatCurrentUsername();
-  chatRealtimeChannel = supabaseClient.channel(`okb-chat-${me}-${Date.now()}`)
-    .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages'},async payload=>{
-      const row=payload?.new||{};
-      if(!isBranchAuditChatMessage(row))return;
-      const isForMe=String(row.receiver_username||'')===me;
-      const isMine=String(row.sender_username||'')===me;
-      if (!isForMe && !isMine) return;
-      const selectedKey=chatUserKey(chatSelectedUser);
-      const conversationOpen=isChatConversationActuallyOpen();
-      const belongsToOpenChat=selectedKey && (String(row.sender_username||'')===selectedKey || String(row.receiver_username||'')===selectedKey);
-      if (conversationOpen && belongsToOpenChat) {
-        await loadChatMessages();
-        if (isForMe) await markChatConversationRead(selectedKey);
-      }
-      const otherKey=isMine?String(row.receiver_username||''):String(row.sender_username||'');
-      const otherUser=chatUsers.find(user=>chatUserKey(user)===otherKey);
-      if(otherUser){otherUser._lastMessageAt=row.created_at||new Date().toISOString();otherUser._lastMessagePreview=row.message||((row.attachment_url)?'📎 مرفق':'');}
-      await refreshChatUnreadCount();
-    })
-    .subscribe(status=>{
-      if(status==='SUBSCRIBED'){refreshChatUnreadCount();return;}
-      if((status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED')&&currentUser&&!chatReconnectTimer){
-        chatReconnectTimer=setTimeout(()=>{chatReconnectTimer=null;if(currentUser)startChatRealtime();},1800);
-      }
-    });
-  // Fast fallback: Realtime remains primary, polling only covers a dropped event.
-  chatPollingTimer=setInterval(refreshChatUnreadCount,10000);
-}
-
-async function initChatFeature(){
-  return; // v300: Chat feature retired.
-  if (!currentUser) return;
-  startChatRealtime();
-  await refreshChatUnreadCount();
-}
-
-async function showChatPage(){
-  return; // v300: Chat page no longer accessible.
-  if (!currentUser) return;
-  if (!hasRoleFeature('chat')) { alert('صفحة Chat غير مضافة لصلاحيات حسابك'); return; }
-  hideAllPages();
-  const page=document.getElementById('chatPage');
-  page?.classList.remove('hidden');
-  page?.classList.remove('mobile-conversation-open');
-  document.body.classList.remove('mobile-chat-conversation-open');
-  chatSelectedUser=null;
-  const head=document.getElementById('chatConversationHead');
-  if(head)head.innerHTML='<div class="chat-avatar">💬</div><div><strong>اختر مستخدمًا لبدء المحادثة</strong><small>الرسائل الجديدة تظهر لحظيًا</small></div>';
-  const messages=document.getElementById('chatMessages');
-  if(messages)messages.innerHTML='<div class="chat-empty">اختر مستخدمًا من القائمة</div>';
-  const input=document.getElementById('chatMessageInput');
-  const send=document.getElementById('chatSendBtn');
-  const file=document.getElementById('chatAttachmentInput');
-  if(input){input.value='';input.disabled=true;input.placeholder='اكتب رسالة...';input.blur();}
-  if(send)send.disabled=true;
-  if(file){file.disabled=true;file.value='';}
-  chatAttachmentFile=null;
-  document.getElementById('chatAttachmentPreview')?.classList.add('hidden');
-  setActiveMenu('chatPage');
-  await loadChatUsers();
-  await refreshChatUnreadCount();
-}
-
-async function refreshChatPage(button){
-  const old=button?.textContent;
-  if(button){button.disabled=true;button.textContent='جاري التحديث...';}
-  try{ await loadChatUsers(); await refreshChatUnreadCount(); if(chatSelectedUser)await loadChatMessages(); }
-  finally{if(button){button.disabled=false;button.textContent=old||'Refresh';}}
-}
-
-async function loadChatUsers(){
-  const {data,error}=await supabaseClient.rpc('okb_list_chat_users');
-  if(error){console.error('Chat users:',error);return;}
-  const me=chatCurrentUsername();
-  chatUsers=(data||[]).filter(user=>user.active!==false&&chatUserKey(user)!==me&&!isDisabledAuditChatAccount(chatUserKey(user)));
-  await loadChatConversationMetadata();
-  renderChatUsers();
-}
-
-function renderChatUsers(){
-  const list=document.getElementById('chatUsersList'); if(!list)return;
-  const q=String(document.getElementById('chatUserSearch')?.value||'').trim().toLowerCase();
-  const filtered=chatUsers.filter(user=>(!chatUnreadOnly||Number(user._unread||0)>0)&&(!q||[user.name,user.username,getRoleDisplayName(user.role)].some(v=>String(v||'').toLowerCase().includes(q)))).sort((a,b)=>{
-    const aTime=a._lastMessageAt?new Date(a._lastMessageAt).getTime():0;
-    const bTime=b._lastMessageAt?new Date(b._lastMessageAt).getTime():0;
-    if(aTime!==bTime)return bTime-aTime;
-    return String(a.name||a.username||'').localeCompare(String(b.name||b.username||''),'ar');
-  });
-  if(!filtered.length){list.innerHTML='<div class="chat-empty">لا يوجد مستخدمون مطابقون</div>';return;}
-  list.innerHTML=filtered.map(user=>{
-    const key=chatUserKey(user), active=chatUserKey(chatSelectedUser)===key;
-    const lastTime=user._lastMessageAt?formatActivityTime(user._lastMessageAt):'';
-    const subline=user._lastMessagePreview||getRoleDisplayName(user.role);
-    return `<button class="chat-user-row ${active?'active':''}" type="button" onclick="selectChatUser('${chatJs(key)}')"><span class="chat-user-avatar">${escapeHTML(String(user.name||user.username||'U').trim().charAt(0).toUpperCase())}</span><span class="chat-user-meta"><strong>${escapeHTML(user.name||user.username||'User')}</strong><small>${escapeHTML(subline)}</small>${lastTime?`<small class="chat-user-last-time">${escapeHTML(lastTime)}</small>`:''}</span>${Number(user._unread||0)>0?`<span class="chat-user-unread">${Number(user._unread)>99?'99+':Number(user._unread)}</span>`:''}</button>`;
-  }).join('');
-}
-
-async function selectChatUser(key){
-  if(isDisabledAuditChatAccount(key))return;
-  chatSelectedUser=chatUsers.find(user=>chatUserKey(user)===String(key))||null;
-  if(!chatSelectedUser)return;
-  const page=document.getElementById('chatPage');
-  if(isMobileFoundationViewport()){
-    page?.classList.add('mobile-conversation-open');
-    document.body.classList.add('mobile-chat-conversation-open');
-  }
-  renderChatUsers();
-  const head=document.getElementById('chatConversationHead');
-  if(head)head.innerHTML=`<div class="chat-avatar">${escapeHTML(String(chatSelectedUser.name||chatSelectedUser.username||'U').trim().charAt(0).toUpperCase())}</div><div class="chat-conversation-user"><strong>${escapeHTML(chatSelectedUser.name||chatSelectedUser.username||'User')}</strong><small>${escapeHTML(getRoleDisplayName(chatSelectedUser.role))}</small></div><div class="mobile-chat-head-actions"><button type="button" class="mobile-chat-back-to-list" onclick="closeMobileChatConversation()" aria-label="Back To Chat">Back To Chat</button><button type="button" class="mobile-chat-back-home" onclick="mobileChatBackToHome()" aria-label="Back to Home">Back to Home</button></div>`;
-  const input=document.getElementById('chatMessageInput'),send=document.getElementById('chatSendBtn'),file=document.getElementById('chatAttachmentInput');
-  const auditBot=Boolean(chatSelectedUser.is_audit_bot);
-  if(input){input.disabled=auditBot;input.placeholder=auditBot?'محادثة تنبيهات آلية — للقراءة فقط':'اكتب رسالة...';if(!auditBot)input.focus();} if(send)send.disabled=auditBot; if(file)file.disabled=auditBot;
-  await loadChatMessages();
-  await markChatConversationRead(chatUserKey(chatSelectedUser));
-}
-
-function closeMobileChatConversation(){
-  if(!isMobileFoundationViewport())return;
-  document.getElementById('chatPage')?.classList.remove('mobile-conversation-open');
-  document.body.classList.remove('mobile-chat-conversation-open');
-  document.getElementById('chatUserSearch')?.blur();
-  if(document.activeElement&&typeof document.activeElement.blur==='function')document.activeElement.blur();
-  renderChatUsers();
-}
-
-async function mobileChatBackToHome(){
-  if(!isMobileFoundationViewport())return;
-  closeMobileChatConversation();
-  chatSelectedUser=null;
-  if(hasRoleFeature('dashboard'))return showOrdersPage();
-  if(hasRoleFeature('okb_stores')){
-    const firstBranch=Object.keys(ROLE_BRANCH_FEATURES).find(branch=>canOpenPermissionBranch(branch)&&canAccessBranch(branch));
-    if(firstBranch)return openBranchPage(firstBranch);
-  }
-  if(typeof showInitialPermittedPage==='function')await showInitialPermittedPage();
-}
-
-async function fetchChatDirection(sender,receiver){
-  return supabaseClient.from('chat_messages').select('*').eq('sender_username',sender).eq('receiver_username',receiver).neq('sender_username','financial-audit').neq('sender_username','secretary-audit').order('created_at',{ascending:true}).limit(500);
-}
-
-async function loadChatMessages(){
-  const box=document.getElementById('chatMessages'); if(!box||!chatSelectedUser)return;
-  const me=chatCurrentUsername(),other=chatUserKey(chatSelectedUser);
-  const [a,b]=await Promise.all([fetchChatDirection(me,other),fetchChatDirection(other,me)]);
-  if(a.error||b.error){handleChatSchemaError(a.error||b.error);return;}
-  chatMessages=[...(a.data||[]),...(b.data||[])].filter(isBranchAuditChatMessage).sort((x,y)=>new Date(x.created_at)-new Date(y.created_at));
-  if(!chatMessages.length){box.innerHTML='<div class="chat-empty">ابدأ أول رسالة في المحادثة</div>';return;}
-  box.innerHTML=chatMessages.map(row=>{
-    const mine=String(row.sender_username||'')===me;
-    const attachment=row.attachment_url?`<img src="${escapeHTML(row.attachment_url)}" alt="Chat attachment" onclick="openChatAttachment('${encodeURIComponent(row.attachment_url)}')"/>`:'';
-    const raw=String(row.message||''),match=raw.match(/\[OPEN_ORDER:([^\]]+)\]/),clean=raw.replace(/\n?\[OPEN_ORDER:[^\]]+\]/g,'').trim();
-    const openButton=match?`<button type="button" class="operation-manager-report-btn chat-audit-open-order" onclick="openAuditChatOrder('${chatJs(match[1])}')">فتح الأوردر</button>`:'';
-    // Only allocated-order messages get a clickable customer name; keep all other text and actions unchanged.
-    const allocatedText=match&&clean.startsWith('📌 Allocated Order\n')
-      ? renderAllocatedChatCustomerName(clean,match[1],row.id)
-      : escapeHTML(clean);
-    return `<div class="chat-message ${mine?'mine':''} ${match?'has-order':''}">${match?'<div class="chat-order-chip">📦 Order</div>':''}${clean?`<div class="chat-message-text">${allocatedText}</div>`:''}${attachment}${openButton}<div class="chat-message-time">${formatActivityTime(row.created_at)}</div></div>`;
-  }).join('');
-  requestAnimationFrame(()=>{box.scrollTop=box.scrollHeight;});
-}
-
-function renderAllocatedChatCustomerName(message,orderId,messageId){
-  const match=String(message||'').match(/^(📌 Allocated Order\nالعميل: )([^\n]*)([\s\S]*)$/);
-  if(!match||!orderId||!messageId)return escapeHTML(message);
-  return `${escapeHTML(match[1])}<button type="button" class="chat-allocate-customer-link" onclick="openAllocatedChatCustomerProfile('${chatJs(String(orderId))}','${chatJs(String(messageId))}')">${escapeHTML(match[2])}</button>${escapeHTML(match[3])}`;
-}
-
-async function openAllocatedChatCustomerProfile(orderId,messageId){
-  if(!currentUser||!hasRoleFeature('chat'))return;
-  // Verify this allocated order belongs to a chat message currently visible to the signed-in user.
-  const me=chatCurrentUsername();
-  const message=chatMessages.find(row=>String(row.id)===String(messageId)
-    && (String(row.sender_username||'')===me||String(row.receiver_username||'')===me)
-    && String(row.message||'').startsWith('📌 Allocated Order\n')
-    && String(row.message||'').includes(`[OPEN_ORDER:${orderId}]`));
-  if(!message){alert('تعذر التحقق من رسالة Allocate. حدّث المحادثة وأعد المحاولة.');return;}
-  await openCustomerProfile(String(orderId),'allocate_chat');
-}
-
-function openAuditChatOrder(id){
-  if(!hasRoleFeature('chat')){alert('Chat غير مضاف لصلاحيات حسابك');return;}
-  openExactOrderTab('audit_chat',String(id||''));
-}
-
-function openChatAttachment(encodedUrl){ const url=decodeURIComponent(encodedUrl||''); if(url)window.open(url,'_blank','noopener'); }
-
-async function markChatConversationRead(senderUsername){
-  const me=chatCurrentUsername(); if(!me||!senderUsername)return;
-  const {error}=await supabaseClient.from('chat_messages').update({is_read:true,read_at:new Date().toISOString()}).eq('receiver_username',me).eq('sender_username',senderUsername).eq('is_read',false);
-  if(error){console.warn('Chat read:',error.message);return;}
-  const user=chatUsers.find(x=>chatUserKey(x)===senderUsername); if(user)user._unread=0;
-  await refreshChatUnreadCount();
-}
-
-function previewChatAttachment(input){
-  const file=input?.files?.[0]||null;
-  if(file&&!validateImageFile(file)){input.value='';return;}
-  chatAttachmentFile=file;
-  const preview=document.getElementById('chatAttachmentPreview'); if(!preview)return;
-  if(!file){preview.classList.add('hidden');preview.innerHTML='';return;}
-  const url=URL.createObjectURL(file);
-  preview.classList.remove('hidden');
-  preview.innerHTML=`<img src="${url}" alt="Preview"><span>${escapeHTML(file.name)}</span><button type="button" onclick="clearChatAttachment()">✕</button>`;
-}
-
-function clearChatAttachment(){
-  chatAttachmentFile=null;
-  const input=document.getElementById('chatAttachmentInput');if(input)input.value='';
-  const preview=document.getElementById('chatAttachmentPreview');if(preview){preview.classList.add('hidden');preview.innerHTML='';}
-}
-
-async function uploadChatAttachment(file){
-  const safeName=String(file.name||'image.jpg').replace(/[^a-zA-Z0-9._-]/g,'_');
-  const path=`${chatCurrentUsername()}/${Date.now()}-${Math.random().toString(36).slice(2,8)}-${safeName}`;
-  const {error}=await supabaseClient.storage.from('chat-attachments').upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
-  if(error)throw error;
-  return supabaseClient.storage.from('chat-attachments').getPublicUrl(path).data?.publicUrl||'';
-}
-
-async function sendChatMessage(event){
-  event?.preventDefault();
-  if(!chatSelectedUser||isDisabledAuditChatAccount(chatUserKey(chatSelectedUser))||isDisabledAuditChatAccount(chatCurrentUsername()))return;
-  const input=document.getElementById('chatMessageInput'),button=document.getElementById('chatSendBtn');
-  const message=String(input?.value||'').trim(),file=chatAttachmentFile;
-  if(!message&&!file)return;
-  const old=button?.textContent;if(button){button.disabled=true;button.textContent='جاري الإرسال...';}
-  try{
-    let attachmentUrl='';
-    if(file)attachmentUrl=await uploadChatAttachment(file);
-    const payload={
-      sender_id:String(currentUser?.id||''),sender_username:chatCurrentUsername(),sender_name:String(currentUser?.name||currentUser?.username||'User'),
-      receiver_id:String(chatSelectedUser.id||''),receiver_username:chatUserKey(chatSelectedUser),receiver_name:String(chatSelectedUser.name||chatSelectedUser.username||'User'),
-      message:message||null,attachment_url:attachmentUrl||null,is_read:false
-    };
-    const {error}=await supabaseClient.from('chat_messages').insert([payload]);
-    if(error)throw error;
-    if(input)input.value='';clearChatAttachment();
-    const selected=chatUsers.find(user=>chatUserKey(user)===chatUserKey(chatSelectedUser));
-    if(selected){selected._lastMessageAt=new Date().toISOString();selected._lastMessagePreview=message||'📎 مرفق';}
-    const activityType=attachmentUrl?'chat_attachment':'chat_message';
-    await logActivity(activityType,attachmentUrl?'تم إرسال رسالة ومرفق في Chat':'تم إرسال رسالة في Chat',`من: ${currentUser?.name||currentUser?.username||'User'} | إلى: ${chatSelectedUser.name||chatSelectedUser.username||'User'}${message?` | نص مختصر: ${message.slice(0,80)}`:''}` ,{branch_name:'Chat'});
-    await loadChatMessages();
-    renderChatUsers();
-  }catch(error){handleChatSchemaError(error);alert('تعذر إرسال الرسالة: '+(error?.message||error));}
-  finally{if(button){button.disabled=false;button.textContent=old||'إرسال ➤';}input?.focus();}
-}
-
-function handleChatMessageKeydown(event){
-  if(event?.key!=='Enter'||event.shiftKey||event.isComposing)return;
-  event.preventDefault();
-  if(!document.getElementById('chatSendBtn')?.disabled)sendChatMessage(event);
-}
-
 // ===== BARCODE SCANNER - GLOBAL =====
 // ============================================================
 
@@ -22306,7 +20908,7 @@ function enhanceOrderSearchableSelect(selectId, searchPlaceholder, visualVariant
         let primary = label;
         let secondary = 'اختيار';
         let avatar = isAllValue ? '★' : (label.replace(/^[@#\s]+/, '').charAt(0) || '•');
-        const employeeFilterIds = ['filterEmployee','bFilterEmployee','activityLogEmployee','financialAuditEmployeeFilter','secretaryAuditEmployeeFilter'];
+        const employeeFilterIds = ['filterEmployee','bFilterEmployee','activityLogEmployee','financialAuditEmployeeFilter'];
         if (['doctorName','bDoctorName'].includes(selectId)) {
           const parts = label.split(' - ');
           primary = parts.shift() || label;
@@ -22320,7 +20922,7 @@ function enhanceOrderSearchableSelect(selectId, searchPlaceholder, visualVariant
             [user?.name, user?.username].some(value => String(value || '').trim() === rawValue)
           );
           secondary = matchedUser ? getRoleDisplayName(matchedUser.role) : (isAllValue ? 'عرض كل الموظفين' : 'موظف');
-        } else if (['filterStatus','bFilterStatus','btStatusFilter','financialAuditSeverityFilter','secretaryAuditSeverityFilter'].includes(selectId)) {
+        } else if (['filterStatus','bFilterStatus','btStatusFilter','financialAuditSeverityFilter'].includes(selectId)) {
           secondary = isAllValue ? 'عرض كل الحالات' : 'حالة';
         } else if (selectId === 'filterShippingCompany') {
           secondary = isAllValue ? 'عرض كل شركات الشحن' : 'شركة الشحن';
@@ -22328,7 +20930,7 @@ function enhanceOrderSearchableSelect(selectId, searchPlaceholder, visualVariant
           const parts = label.split(' - ');
           primary = parts.shift() || label;
           secondary = isAllValue ? 'عرض كل الدكاترة' : (parts.join(' - ') || 'دكتور');
-        } else if (['btBranchFilter','financialAuditBranchFilter','secretaryAuditBranchFilter'].includes(selectId)) {
+        } else if (['btBranchFilter','financialAuditBranchFilter'].includes(selectId)) {
           secondary = isAllValue ? 'عرض كل الفروع' : 'فرع';
         } else if (selectId === 'activityLogType') {
           secondary = isAllValue ? 'عرض كل الحركات' : 'نوع الحركة';
@@ -22422,9 +21024,6 @@ document.addEventListener('DOMContentLoaded', () => {
   enhanceOrderSearchableSelect('filterStatus', 'ابحث باسم الحالة...', 'allocate');
   enhanceOrderSearchableSelect('filterShippingCompany', 'ابحث باسم شركة الشحن...', 'allocate');
   enhanceOrderSearchableSelect('filterDoctor', 'ابحث باسم الدكتور أو الكود...', 'allocate');
-  enhanceOrderSearchableSelect('secretaryAuditBranchFilter', 'ابحث باسم الفرع...', 'allocate');
-  enhanceOrderSearchableSelect('secretaryAuditEmployeeFilter', 'ابحث باسم الموظف...', 'allocate');
-  enhanceOrderSearchableSelect('secretaryAuditSeverityFilter', 'ابحث باسم الحالة...', 'allocate');
   enhanceOrderSearchableSelect('financialAuditBranchFilter', 'ابحث باسم الفرع...', 'allocate');
   enhanceOrderSearchableSelect('financialAuditEmployeeFilter', 'ابحث باسم الموظف...', 'allocate');
   enhanceOrderSearchableSelect('financialAuditSeverityFilter', 'ابحث باسم الحالة...', 'allocate');
@@ -23004,7 +21603,6 @@ function getMobileFoundationQuickAction(){
   if(!currentUser)return null;
   if(isAdmin() && hasRoleFeature('activity_log'))return {target:'activity',label:'Activity Log',icon:'📈'};
   if(!isAdmin() && canViewShippingRank())return {target:'branchRank',label:'Branch Rank',icon:'🏆'};
-  if(hasRoleFeature('chat'))return {target:'chat',label:'Chat',icon:'◌'};
   return null;
 }
 
@@ -23013,7 +21611,7 @@ function syncMobileFoundationAccess(){
   if(!nav)return;
   const hasUser=Boolean(currentUser);
   const quick=getMobileFoundationQuickAction();
-  const quickBtn=document.getElementById('mobileNavChat');
+  const quickBtn=document.getElementById('mobileNavQuick');
   const quickIcon=document.getElementById('mobileQuickIcon');
   const quickLabel=document.getElementById('mobileQuickLabel');
   if(quickBtn)quickBtn.dataset.mobileTarget=quick?.target||'';
@@ -23023,7 +21621,7 @@ function syncMobileFoundationAccess(){
     mobileNavDashboard:hasUser&&hasRoleFeature('dashboard'),
     mobileNavBranches:hasUser&&hasRoleFeature('okb_stores'),
     mobileNavPending:hasUser&&hasRoleFeature('pending'),
-    mobileNavChat:hasUser&&Boolean(quick),
+    mobileNavQuick:hasUser&&Boolean(quick),
     mobileNavMore:hasUser
   };
   Object.entries(access).forEach(([id,allowed])=>mobileFoundationSetHidden(id,!allowed));
@@ -23036,7 +21634,6 @@ function mobileFoundationPageInfo(){
   const quickTarget=getMobileFoundationQuickAction()?.target||'';
   const descriptors=[
     ['ordersPage','Dashboard','dashboard'],['branchPage',currentBranchName||'Branch','branches'],
-    ['pendingPage','Pending Orders','pending'],['chatPage','Chat',quickTarget==='chat'?'quick':'more'],
     ['shippingRankPage',shippingRankMode==='company'?'Company Rank':'Branch Rank',shippingRankMode==='branch'&&quickTarget==='branchRank'?'quick':'more'],
     ['branchStockPage','Branch Stock','more'],['okbStoresReportPage','OKB Abnormal','more'],
     ['doctorRankPage','Doctor Rank','more'],['branchesTreasuryPage','خزنة الفروع','more'],
@@ -23044,7 +21641,7 @@ function mobileFoundationPageInfo(){
     ['activityLogPage','Activity Log',quickTarget==='activity'?'quick':'more'],['productReportsPage','Product Reports','more'],
     ['usersPage','Users','more'],['branchsPage','Settings','more'],['permissionPage','Permission','more'],
     ['branchRankPage','Daily Report','more'],['commissionPage','Commission','more'],
-    ['financialAuditPage','Financial Audit','more'],['secretaryAuditPage','Secretary Audit','more'],
+    ['financialAuditPage','Financial Audit','more'],
     ['analyticsPage','Analytics','more']
   ];
   for(const [id,title,nav] of descriptors){
@@ -23056,12 +21653,6 @@ function mobileFoundationPageInfo(){
 
 function syncMobileFoundationPage(){
   const info=mobileFoundationPageInfo();
-  const mobileChatPageOpen=isMobileFoundationViewport()&&info.id==='chatPage';
-  document.body.classList.toggle('mobile-chat-page-open',mobileChatPageOpen);
-  if(info.id!=='chatPage'){
-    document.getElementById('chatPage')?.classList.remove('mobile-conversation-open');
-    document.body.classList.remove('mobile-chat-conversation-open');
-  }
   const title=document.getElementById('mobilePageTitle');
   if(title)title.textContent=info.title;
   document.querySelectorAll('.mobile-bottom-nav-item').forEach(btn=>btn.classList.toggle('active',btn.dataset.mobileNav===info.nav));
@@ -23137,7 +21728,6 @@ function mobileFoundationBadgeValue(id){
 function renderMobileMoreSheet(container){
   const operations=[];
   const quickTarget=getMobileFoundationQuickAction()?.target||'';
-  if(hasRoleFeature('chat')&&quickTarget!=='chat')operations.push(['💬','Chat','المحادثات الداخلية',()=>showChatPage(),mobileFoundationBadgeValue('settingsChatUnreadBadge')||mobileFoundationBadgeValue('chatUnreadBadge')]);
   if(canViewShippingRank())operations.push(['🚚','Branch Rank','ترتيب وأداء الفروع',()=>openShippingRankMode('branch'),0]);
   if(hasRoleFeature('company_rank'))operations.push(['🚛','Company Rank','أداء شركات الشحن',()=>openShippingRankMode('company'),0]);
   if(hasRoleFeature('branch_stock'))operations.push(['📦','Branch Stock','الجرد والمخزون',()=>showBranchStockPage(),mobileFoundationBadgeValue('branchStockNotification')]);
@@ -23202,10 +21792,6 @@ function closeMobileFoundationSheet(){
 }
 
 function mobileSmartBack(){
-  if(isMobileFoundationViewport() && document.getElementById('chatPage')?.classList.contains('mobile-conversation-open')){
-    closeMobileChatConversation();
-    return;
-  }
   if(typeof goBackToPreviousPage==='function')return goBackToPreviousPage();
 }
 
@@ -23218,7 +21804,6 @@ function mobileFoundationNavigate(target){
   if(target==='pending')return showPendingPage();
   if(target==='activity'&&isAdmin()&&hasRoleFeature('activity_log'))return showActivityLogPage();
   if(target==='branchRank'&&!isAdmin()&&canViewShippingRank())return openShippingRankMode('branch');
-  if(target==='chat'&&hasRoleFeature('chat'))return showChatPage();
 }
 
 function scrollBranchPerformanceTable(direction){
@@ -23238,20 +21823,17 @@ function syncMobileFoundationBadges(){
   }
 
   const quickTarget=getMobileFoundationQuickAction()?.target||'';
-  const quickBadge=document.getElementById('mobileChatBadge');
+  const quickBadge=document.getElementById('mobileQuickBadge');
   let quickValue=0;
-  if(quickTarget==='chat')quickValue=mobileFoundationBadgeValue('settingsChatUnreadBadge')||mobileFoundationBadgeValue('chatUnreadBadge');
-  else if(quickTarget==='activity')quickValue=mobileFoundationBadgeValue('activityLogNotification');
+  if(quickTarget==='activity')quickValue=mobileFoundationBadgeValue('activityLogNotification');
   if(quickBadge){
     quickBadge.textContent=quickValue>99?'99+':String(quickValue);
     quickBadge.classList.toggle('hidden',quickValue<=0);
   }
 
   const moreValues=[];
-  if(quickTarget!=='chat')moreValues.push(mobileFoundationBadgeValue('settingsChatUnreadBadge')||mobileFoundationBadgeValue('chatUnreadBadge'));
   if(quickTarget!=='activity')moreValues.push(mobileFoundationBadgeValue('activityLogNotification'));
   moreValues.push(mobileFoundationBadgeValue('branchStockNotification'));
-  moreValues.push(mobileFoundationBadgeValue('secretaryAuditNotification'));
   moreValues.push(mobileFoundationBadgeValue('financialAuditNotification'));
   moreValues.push(mobileFoundationBadgeValue('okbStoresReportBadge'));
   const moreValue=moreValues.reduce((sum,value)=>sum+value,0);
@@ -23270,7 +21852,7 @@ function initMobileFoundation(){
   }
   if(!mobileFoundationBadgeObserver){
     mobileFoundationBadgeObserver=new MutationObserver(()=>syncMobileFoundationBadges());
-    ['pendingHeaderNotification','settingsChatUnreadBadge','chatUnreadBadge','activityLogNotification','branchStockNotification','secretaryAuditNotification','financialAuditNotification','okbStoresReportBadge'].forEach(id=>{
+    ['pendingHeaderNotification','activityLogNotification','branchStockNotification','financialAuditNotification','okbStoresReportBadge'].forEach(id=>{
       const el=document.getElementById(id);if(el)mobileFoundationBadgeObserver.observe(el,{attributes:true,childList:true,characterData:true,subtree:true});
     });
   }
