@@ -3816,8 +3816,8 @@ async function loadMatrixDailyLockAccounts() {
     const {data,error} = await permissionMatrixLockAccountsRead;
     if (error) throw error;
     if (!select.isConnected || !dailyLockActorMatches(ctx)) return;
-    const accounts = data.filter(account => ['cashier','chief_financial_officer'].includes(canonicalPermissionRole(account.role)));
-    select.options[0].text = accounts.length ? 'اختر حساب الكاشير أو المدير المالي' : 'لا توجد حسابات مؤهلة';
+    const accounts = data.filter(account => canonicalPermissionRole(account.role) !== 'admin');
+    select.options[0].text = accounts.length ? 'اختر الحساب' : 'لا توجد حسابات للتفويض';
     accounts.forEach(account => {
       const label = account.name && account.username && account.name !== account.username
         ? `${account.name} (${account.username})` : account.name || account.username;
@@ -12843,7 +12843,7 @@ function onEditRoleChange() {
   $('editTreasuryViewPermissionWrap').classList.toggle('hidden',
     persistedRole==='admin' || canonicalPermissionRole(role)!==persistedRole);
   $("editDailyLockPermissionWrap").classList.toggle('hidden',
-    !['cashier','chief_financial_officer'].includes(persistedRole) || canonicalPermissionRole(role)!==persistedRole);
+    persistedRole==='admin' || canonicalPermissionRole(role)!==persistedRole);
 }
 
 window.openEditRoleModal = function (id) {
@@ -12876,7 +12876,7 @@ window.openEditRoleModal = function (id) {
   const flag=$("editDailyLockPermission"), saveFlag=$("saveDailyLockPermission");
   flag.checked=false;
   flag.disabled=saveFlag.disabled=true;
-  if (['cashier','chief_financial_officer'].includes(canonicalPermissionRole(u.role))) {
+  if (canonicalPermissionRole(u.role)!=='admin') {
     const ctx=captureDailyLockContext();
     void (async()=>{
       const {data,error}=await ctx.client.rpc('okb_treasury_v4_lock_permission',{p_user:u.id});
@@ -16721,6 +16721,7 @@ function loadTreasuryScope(force = false) {
       if (error || !Array.isArray(data?.branches)) throw error || new Error('Missing treasury scope');
       if (!dailyLockActorMatches(ctx) || treasuryScopeRead !== read) return null;
       treasuryScope = {ctx, branches:data.branches.filter(branch=>OKB_TREASURY_BRANCHES.includes(branch)), enabled:data.enabled===true, canLock:data.can_lock===true};
+      if (isLivePageVisible('khaznaPage')) renderKhaznaLockUI();
       return treasuryScope;
     } catch (error) {
       if (dailyLockActorMatches(ctx) && treasuryScopeRead === read) {
