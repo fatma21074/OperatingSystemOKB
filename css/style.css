@@ -4815,6 +4815,13 @@ header :is(.header-okb-branches,.header-settings-menu) :is(.okb-branch-btn,.okb-
 #branchPage[data-ocean-neon-trial="mansoura"] :is(button:not(:disabled):not(.danger):not(.error),.page-refresh-btn,.app-back-btn):is(:hover,:focus-visible){
  background:#22cfd3!important;color:#002135!important;border-color:#22cfd3!important;box-shadow:none!important;
 }
+#app :is(#ordersPage,#branchPage) button.order-collection-correction,
+#app :is(#ordersPage,#branchPage) button.order-collection-correction:is(:hover,:focus-visible){
+ background:linear-gradient(135deg,#7e22ce,#4c1d95)!important;
+ color:#fff!important;
+ border-color:#c084fc!important;
+ box-shadow:0 0 12px rgba(168,85,247,.35)!important;
+}
 #branchPage[data-ocean-neon-trial="mansoura"] :is(button.success,button.primary,button[type="submit"]){
  background:linear-gradient(115deg,#36e2e4,#22cfd3 56%,#13b5c2)!important;
  color:#002135!important;border-color:rgba(86,245,245,.75)!important;font-weight:800!important;
@@ -6230,3 +6237,13 @@ html[data-okb-skin="gold"] #app :is(#ordersPage,#branchPage) .okb-top-order-sear
   }
   #app #branchPage .okb-branch-top-search-actions {width:100%;}
 }
+
+/* Keep the existing actions and theme classes inside the refresh menu. */
+.okb-refresh-menu{position:relative;display:inline-block}
+.okb-refresh-menu summary{list-style:none;cursor:pointer;white-space:nowrap}
+.okb-refresh-menu summary::-webkit-details-marker{display:none}
+.okb-refresh-menu-actions{position:absolute;inset-inline-end:0;top:calc(100% + 4px);z-index:80;display:grid;gap:4px;min-width:max-content;padding:5px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px}
+.okb-refresh-menu-actions>button{justify-content:center;width:100%}
+.page-user-refresh .okb-refresh-menu[open] .hard-cache-sync-btn{display:inline-flex!important}
+
+.okb-session-warning{position:fixed;z-index:18000;inset-inline:1rem;bottom:1rem;padding:.65rem 1rem;text-align:center;background:var(--bg-card);color:var(--text-main);border:1px solid var(--border-color);border-radius:8px}

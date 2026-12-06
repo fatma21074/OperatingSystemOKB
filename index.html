@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Main application script is referenced at the footer; discover its bytes early. -->
-  <link rel="preload" href="js/main.v307.js?v=20261205-v457-khazna-server-confirmed" as="script">
+  <link rel="preload" href="js/main.v308.js?v=20261205-v458-daily-lock-checkbox" as="script">
 
 <!-- v280: reuse the existing boot screen for Hard Refresh / Hard Cache restoration.
      The pre-existing silent-restore marker is read but never consumed here;
@@ -73,7 +73,7 @@ html.okb-exact-order-boot #okbExactOrderBoot .okb-boot-title { margin: 0; font-s
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=383-top-search-v444">
+  <link rel="stylesheet" href="css/style.css?v=20261205-v458-acceptance">
 <style>
 /* v288: Login-page visual skin. All selectors scoped to #loginPage; auth logic unchanged. */
 #loginPage.login-page-new{direction:ltr;box-sizing:border-box;background:radial-gradient(ellipse at 52% 43%,#142e40 0%,#081723 65%,#06111b 100%);padding:clamp(16px,4vh,44px) clamp(14px,4vw,66px);font-family:Inter,Arial,sans-serif;color:#f7f9ff;overflow:auto}
@@ -628,6 +628,7 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
 </section>
 <!-- ================== Main App ================== -->
 <div class="app-layout hidden" id="app">
+<aside id="okbSessionWarning" role="status" class="okb-session-warning hidden">الجلسة هتنتهي خلال خمس دقائق. احفظ شغلك قبل انتهاء الجلسة.</aside>
 <!-- ===== Top Header ===== -->
 <header class="app-header">
 <div class="app-brand">
@@ -798,7 +799,7 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
 <div class="card">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
 <h1>إضافة أوردر جديد</h1>
-<div class="page-user-refresh"><input id="topSearchInput" class="okb-top-order-search" type="text" aria-label="بحث أوردرات الداش بورد" placeholder="ابحث بالاسم أو الموبايل أو Ticket ID أو Barcode..."/><button data-okb-custom-button="b36" id="adminHardRefreshBtn" class="user-tag page-refresh-btn admin-hard-refresh-btn" type="button" onclick="hardRefreshAdmin(this)" style="display:none">⚡ Hard Refresh</button><button data-okb-custom-button="b37" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button><span class="user-tag okb-hidden-inline-identity"><span id="userNameInline">User</span> | <span id="userRoleInline">role</span></span><button data-okb-custom-button="b38" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div>
+<div class="page-user-refresh"><input id="topSearchInput" class="okb-top-order-search" type="text" aria-label="بحث أوردرات الداش بورد" placeholder="ابحث بالاسم أو الموبايل أو Ticket ID أو Barcode..."/><details class="okb-refresh-menu"><summary class="user-tag page-refresh-btn">Sync <span aria-hidden="true">▾</span></summary><div class="okb-refresh-menu-actions" onclick="if(event.target.closest('button'))this.parentElement.open=false"><button data-okb-custom-button="b36" id="adminHardRefreshBtn" class="user-tag page-refresh-btn admin-hard-refresh-btn" type="button" onclick="hardRefreshAdmin(this)" style="display:none">⚡ Hard Refresh</button><button data-okb-custom-button="b37" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button></div></details><span class="user-tag okb-hidden-inline-identity"><span id="userNameInline">User</span> | <span id="userRoleInline">role</span></span><button data-okb-custom-button="b38" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div>
 </div>
 <form id="orderForm">
 <div class="form-grid">
@@ -1532,7 +1533,7 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
       <small>سحب المنح الفردي لا يلغي منح الدور. راجع Permissions لسحب منح الدور.</small>
     </div>
     <div id="editDailyLockPermissionWrap" class="hidden">
-  <label><input type="checkbox" id="editDailyLockPermission" disabled> صلاحية قفل وفتح اليومية</label>
+    <label><input type="checkbox" id="editDailyLockPermission" disabled> 🔒 قفل وفتح الخزنة</label>
   <button type="button" id="saveDailyLockPermission" onclick="saveDailyLockPermission()" disabled>حفظ صلاحية اليومية</button>
 </div>
 <div id="editTreasuryBranchWrap" class="hidden">
@@ -1991,7 +1992,7 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
 <div class="card">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
 <h1 id="branchPageTitle">📦 Dashboard — فرع</h1>
-<div class="page-user-refresh"><span class="user-tag okb-hidden-inline-identity"><span id="branchUserNameInline">User</span> | <span id="branchUserRoleInline">role</span></span><div class="app-refresh-back okb-branch-top-search-actions"><input id="bTopSearchInput" class="okb-top-order-search barcode-search-input" type="text" aria-label="بحث أوردرات الفرع" placeholder="Scan / Search Barcode أو Ticket ID أو الاسم أو الموبايل..."/><button data-okb-custom-button="b161" class="user-tag page-refresh-btn" type="button" onclick="hardRefreshBranch(this)">⚡ Hard Refresh</button><button data-okb-custom-button="b162" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button><button data-okb-custom-button="b163" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div></div>
+<div class="page-user-refresh"><span class="user-tag okb-hidden-inline-identity"><span id="branchUserNameInline">User</span> | <span id="branchUserRoleInline">role</span></span><div class="app-refresh-back okb-branch-top-search-actions"><input id="bTopSearchInput" class="okb-top-order-search barcode-search-input" type="text" aria-label="بحث أوردرات الفرع" placeholder="Scan / Search Barcode أو Ticket ID أو الاسم أو الموبايل..."/><details class="okb-refresh-menu"><summary class="user-tag page-refresh-btn">Sync <span aria-hidden="true">▾</span></summary><div class="okb-refresh-menu-actions" onclick="if(event.target.closest('button'))this.parentElement.open=false"><button data-okb-custom-button="b161" class="user-tag page-refresh-btn" type="button" onclick="hardRefreshBranch(this)">⚡ Hard Refresh</button><button data-okb-custom-button="b162" class="user-tag page-refresh-btn hard-cache-sync-btn" type="button" onclick="hardCacheSync(this)">♻ Hard Cache</button></div></details><button data-okb-custom-button="b163" class="app-back-btn" type="button" data-app-back onclick="goBackToPreviousPage()" aria-label="الرجوع إلى الصفحة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h17"/></svg><span>Back</span></button></div></div>
 </div>
 <form id="branchOrderForm">
 <div class="form-grid">
@@ -2750,7 +2751,7 @@ html #okbExactOrderBoot .okb-boot-foot{color:var(--okb-boot-footer)!important;}
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="js/page-navigation.js?v=20260917-branch-chat-back-v159"></script>
-<script src="js/main.v307.js?v=20261205-v457-khazna-server-confirmed"></script>
+<script src="js/main.v308.js?v=20261205-v458-daily-lock-checkbox"></script>
 <script src="js/okb-theme-switcher.v360.js?v=20261108-v433-safe-theme-writes"></script>
 <script src="js/okb-abnormal-gold-selects.v411.js?v=20261106-v411"></script>
 <script>if(new URLSearchParams(location.search).get("okbPerf")==="1"){var okbP=document.createElement("script");okbP.src="js/okb-perf-diagnostics.v384.js?v=1";document.head.appendChild(okbP);}</script>
