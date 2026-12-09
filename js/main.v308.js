@@ -4432,21 +4432,12 @@ function toLocalDateTimeInputValue(value) {
 function applyAdminOrderDateChange(orderData, existingOrder, inputId) {
   if (!isAdmin() || !existingOrder) return null;
   const inputValue = String(document.getElementById(inputId)?.value || '').trim();
-  if (!inputValue) return null;
+  if (!inputValue || inputValue === toLocalDateTimeInputValue(existingOrder.created_at)) return null;
   const selectedDate = new Date(inputValue);
   if (Number.isNaN(selectedDate.getTime())) return null;
   const selectedISO = selectedDate.toISOString();
+  // The order creation date is editable independently of its posted receipt.
   orderData.created_at = selectedISO;
-  if (String(existingOrder?.status || orderData?.status || '').trim() === 'Signed') {
-    orderData.collected_at = selectedISO;
-  }
-
-  const collectMeta = getCollectMeta(existingOrder);
-  if (Array.isArray(collectMeta.history) && collectMeta.history.length) {
-    const history = collectMeta.history.map(entry => ({ ...entry }));
-    history[history.length - 1].at = selectedISO;
-    orderData.notes = buildNotesWithCollectMeta(orderData.notes, { ...collectMeta, history });
-  }
   return selectedISO;
 }
 
@@ -4516,10 +4507,11 @@ function buildNotesWithCollectMeta(notes, meta) {
   return `${orderBlock}${orderBlock ? "\n" : ""}${COLLECT_META_PREFIX}${JSON.stringify(safeMeta)}]`;
 }
 
-// A collector may correct the first Signed collection once.
-// The second entry is a replacement snapshot, never an additional receipt.
+// Corrections replace the effective receipt and preserve the original accounting day.
 function canCurrentUserCollect(order) {
   const meta = getCollectMeta(order);
+  if (isReturnedOrCancelledOrder(order)) return false;
+  if (isAdmin() && meta.count > 0) return meta.count === meta.history.length;
   if (String(order?.status || '').trim() !== 'Signed') return Number(meta.count || 0)===0;
   return Number(meta.count || 0) === 1 && Array.isArray(meta.history) && meta.history.length === 1;
 }
@@ -4593,7 +4585,7 @@ function getCollectButtonHtml(order, src) {
   const meta = getCollectMeta(order);
   const count = Number(meta.count || 0);
 
-  const isSecondEmployeeTry = String(order.status || '').trim() === 'Signed' && count === 1;
+  const isSecondEmployeeTry = !isAdmin() && String(order.status || '').trim() === 'Signed' && count === 1;
   const collectPrefix = count > 0 ? String(count) : '$';
   const label = `${collectPrefix} تحصيل`;
   const correctionClass = isSecondEmployeeTry ? ' class="order-collection-correction"' : '';
@@ -8611,6 +8603,12 @@ function syncOKBFilterStatusOptionsForEdit(selectEl, currentStatus = '', allowEx
 
   const current = String(currentStatus || '').trim();
   if (!current) return;
+  // Returning to Signed uses collection so a reopened receipt is corrected atomically.
+  if (current !== 'Signed') Array.from(selectEl.options).find(option => option.value === 'Signed')?.remove();
+  if (isAdmin() && ['Signed','Returned','Cancel'].includes(current) &&
+      !Array.from(selectEl.options).some(option => option.value === 'Delivering')) {
+    selectEl.add(new Option('Delivering', 'Delivering'));
+  }
   let currentOption = Array.from(selectEl.options || []).find(option => String(option.value) === current);
   if (!currentOption && (current !== 'Signed' || isAdmin() || allowExistingSigned)) {
     // If the order already has a status that Admin hid from OKB Filter, retain
@@ -15452,8 +15450,8 @@ function canUseBranchInlineEdit(order, showMessage = false) {
   const deny = message => { if (showMessage) alert(message); return false; };
   if (!order) return deny('تعذر العثور على الأوردر');
   if (!hasButtonPermission('btn_branch_edit')) return deny('زر التعديل غير مضاف لصلاحيات حسابك');
-  if (String(order.status || '').trim().toLowerCase() === 'signed') return deny('تعديل أوردر Signed يتم من التحديد الذكي فقط للأدمن أو لمن لديه صلاحية 🔐 تعديل أوردر Signed.');
   if (isAdmin()) return true;
+  if (String(order.status || '').trim().toLowerCase() === 'signed') return deny('تعديل أوردر Signed يتم من التحديد الذكي فقط لمن لديه صلاحية 🔐 تعديل أوردر Signed.');
   if (!isSecretary() && !isExecutiveAssistant()) return deny('زر التعديل المباشر غير متاح لهذا الـ Role.');
   if (String(order.status || '').trim().toLowerCase() !== 'delivering') {
     return deny('زر التعديل متاح في حالة Delivering فقط.');
@@ -15472,7 +15470,7 @@ function openBranchCancelStatusModal(orderId) {
   const permittedTypes=getPermittedBranchCancelTypes();
   if(!permittedTypes.length){alert('لا توجد أنواع إلغاء مضافة لصلاحيات حسابك');return;}
   if (typeof isOrderLockedByDaily === 'function' && isOrderLockedByDaily(order)) { alert('هذه اليومية مقفولة. لا يمكن تعديل حالة الأوردر.'); return; }
-  if (isFinalizedDeliveredOrder(order)) { showDeliveredOrderLockedMessage(); return; }
+  if (!isAdmin() && isFinalizedDeliveredOrder(order)) { showDeliveredOrderLockedMessage(); return; }
   let modal=$('branchCancelStatusModal');
   if(!modal){ modal=document.createElement('div'); modal.id='branchCancelStatusModal'; modal.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:10050;align-items:center;justify-content:center;padding:18px;'; modal.innerHTML=`<div style="width:470px;max-width:96vw;background:var(--bg-card);border:1px solid var(--border-color);border-radius:18px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.45);direction:rtl"><h3 style="margin:0 0 8px;font-size:17px;color:var(--text-primary)">إلغاء الأوردر</h3><p id="branchCancelModalCustomer" style="margin:0 0 14px;color:var(--text-muted);font-size:13px"></p><label for="branchCancelTypeSelect" style="display:block;margin-bottom:7px;color:var(--text-muted);font-size:12px;font-weight:900">نوع الإلغاء</label><select id="branchCancelTypeSelect" style="width:100%;margin-bottom:14px"><option value="Cancel">الغاء من الدكتور علي الجروب</option><option value="Returned">الغاء من العميل مع المندوب</option></select><label style="display:block;margin-bottom:6px;color:var(--text-muted);font-size:12px;font-weight:800">سبب الإلغاء <span style="color:#EF4444">*</span></label><textarea id="branchCancelReasonInput" rows="4" placeholder="اكتب سبب الإلغاء..." style="width:100%;resize:vertical;margin-bottom:12px"></textarea><div style="display:flex;gap:10px;justify-content:flex-start"><button id="branchCancelConfirmBtn" onclick="confirmBranchCancelStatus()" style="background:#EF4444;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:900">تأكيد الإلغاء</button><button onclick="closeBranchCancelStatusModal()" style="background:var(--bg-soft);color:var(--text-primary);border:1px solid var(--border-color);border-radius:10px;padding:10px 18px;font-weight:800">إغلاق</button></div></div>`; document.body.appendChild(modal); }
   modal.dataset.orderId=orderId; $('branchCancelModalCustomer').textContent=`العميل: ${order.customer_name||'—'} | الحالة الحالية: ${order.status||'—'}`; $('branchCancelReasonInput').value='';
@@ -18667,7 +18665,7 @@ async function openCollectModal(orderId, customerName, price, deposit, src) {
   const collectDateInput = document.getElementById('collectDateInput');
   if (collectDateWrap) collectDateWrap.style.display = isAdmin() ? 'flex' : 'none';
   if (collectDateInput) {
-    const correcting=String(order?.status || '').trim()==='Signed';
+    const correcting=history.length>0;
     collectDateInput.disabled = !isAdmin() || correcting;
     collectDateInput.value = isAdmin() ? getLocalDateISO(order?.collected_at || last?.at || new Date()) : '';
   }
@@ -18936,20 +18934,23 @@ async function confirmCollectOrder() {
     }
     // Verify the persisted state: local screen data may be stale after another device saves.
     const { data: persistedOrder, error: persistedReadError } = await supabaseClient
-      .from('orders').select('id,status,notes,price,deposit,branch,created_at').eq('id', _collectOrderId).single();
+      .from('orders').select('id,status,notes,price,deposit,branch,collected_at').eq('id', _collectOrderId).single();
     if (persistedReadError || !persistedOrder) throw new Error('تعذر التحقق من أحدث حالة للأوردر');
     if (!canCurrentUserCollect(persistedOrder) ||
         String(persistedOrder.status || '') !== String(currentOrder?.status || '') ||
-        String(persistedOrder.notes || '') !== String(currentOrder?.notes || '')) {
+        String(persistedOrder.notes || '') !== String(currentOrder?.notes || '') ||
+        persistedOrder.branch !== currentOrder?.branch ||
+        Number(persistedOrder.price) !== Number(currentOrder?.price) ||
+        Number(persistedOrder.deposit) !== Number(currentOrder?.deposit)) {
       alert('تم تحديث الأوردر من جلسة أخرى. حدّث الصفحة قبل تسجيل التحصيل.');
       return;
     }
-    const isCorrection = String(persistedOrder.status || '').trim() === 'Signed';
+    const isCorrection = getCollectMeta(persistedOrder).history.length > 0;
     const originalCollectionTimestamp=persistedOrder.collected_at || getLatestCollectEntry(persistedOrder)?.at;
     if (isCorrection) {
       if (!originalCollectionTimestamp) throw new Error('تعذر تأكيد تاريخ التحصيل الأصلي');
       const originalCollectDay = getLocalDateISO(originalCollectionTimestamp);
-      if (isOrderLockedByDaily(persistedOrder) ||
+      if (isOrderLockedByDaily({...persistedOrder,status:'Signed'}) ||
           (persistedOrder.branch && await fetchDailyLock(persistedOrder.branch, originalCollectDay))) {
         alert('لا يمكن تصحيح التحصيل بعد قفل اليومية.');
         return;
@@ -18999,7 +19000,7 @@ async function confirmCollectOrder() {
     const collectionTimestamp = isCorrection
       ? originalCollectionTimestamp
       : isAdmin() ? buildCollectionTimestamp(selectedCollectDate) : new Date().toISOString();
-    if (isAdmin() && currentOrder?.branch) {
+    if (isAdmin() && !isCorrection && currentOrder?.branch) {
       const selectedDayLock = await fetchDailyLock(currentOrder.branch, selectedCollectDate);
       if (selectedDayLock) {
         alert(`يومية ${selectedCollectDate} لفرع ${currentOrder.branch} مقفولة. افتح اليومية أولاً قبل تسجيل التحصيل عليها.`);
@@ -19090,7 +19091,7 @@ async function confirmCollectOrder() {
       await logActivity('payment_proof_attached','تم إرفاق إثبات دفع أثناء التحصيل',`العميل: ${currentOrder?.customer_name || '—'} | طريقة الدفع: ${paymentMethod} | مرة التحصيل: ${newCount}`,getActivityOrderInfo(currentOrder));
     }
 
-    const finalNotice = newCount >= 2 ? '\n\nتم تسليم وتحصيل هذا الأوردر، لا يجوز التعديل على أوردر تم تسليمه.' : '';
+    const finalNotice = !isAdmin() && newCount >= 2 ? '\n\nتم تسليم وتحصيل هذا الأوردر، والتصحيح الإضافي متاح للأدمن فقط.' : '';
     const successMessage = isCleanFullyPrepaid
       ? `✅ تم تأكيد الأوردر المدفوع بالكامل\n${customerLabel}\n\nالتحصيل الجديد من المندوب: 0 ج.م\nمصروف الشحن المخصوم: ${shipping.toLocaleString('ar-EG')} ج.م\nطريقة المعالجة: Prepaid\n\n📌 تم تحويل حالة الأوردر إلى Signed${finalNotice}`
       : isCashTransfer
