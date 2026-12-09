@@ -4510,9 +4510,11 @@ function buildNotesWithCollectMeta(notes, meta) {
 // Corrections replace the effective receipt and preserve the original accounting day.
 function canCurrentUserCollect(order) {
   const meta = getCollectMeta(order);
+  const status = String(order?.status || '').trim();
   if (isReturnedOrCancelledOrder(order)) return false;
+  if (status === 'Delivering' && meta.count > 0) return meta.count === meta.history.length;
   if (isAdmin() && meta.count > 0) return meta.count === meta.history.length;
-  if (String(order?.status || '').trim() !== 'Signed') return Number(meta.count || 0)===0;
+  if (status !== 'Signed') return meta.count === 0;
   return Number(meta.count || 0) === 1 && Array.isArray(meta.history) && meta.history.length === 1;
 }
 
@@ -4580,9 +4582,9 @@ function getCollectButtonHtml(order, src) {
   if (!canCollectOrders()) return "";
   if (!canCurrentUserCollect(order)) return "";
   if (isReturnedOrCancelledOrder(order)) return "";
-  const lockState=getOrderDailyLockState(order);
-  if (lockState!=='open') return disabledActionButton('$ تحصيل',dailyLockMessage(lockState));
   const meta = getCollectMeta(order);
+  const lockState=getOrderDailyLockState(meta.history.length ? {...order,status:'Signed'} : order);
+  if (lockState!=='open') return disabledActionButton('$ تحصيل',dailyLockMessage(lockState));
   const count = Number(meta.count || 0);
 
   const isSecondEmployeeTry = !isAdmin() && String(order.status || '').trim() === 'Signed' && count === 1;
@@ -18646,7 +18648,7 @@ async function openCollectModal(orderId, customerName, price, deposit, src) {
     await showReturnedOrderCollectionBlockedMessage(order);
     return;
   }
-  if (order && isOrderLockedByDaily(order)) { alert('هذه اليومية مقفولة. يجب فتح القفل أولاً من الأدمن أو Account Manager.'); return; }
+  if (order && isOrderLockedByDaily(getCollectMeta(order).history.length ? {...order,status:'Signed'} : order)) { alert('هذه اليومية مقفولة. يجب فتح القفل أولاً من الأدمن أو Account Manager.'); return; }
   if (order && !canCurrentUserCollect(order)) {
     alert('تم تسليم وتحصيل هذا الأوردر بالفعل. لا يمكن تحصيل أوردر Signed مرة أخرى.\nيجب على الأدمن تعديل حالة الأوردر أولاً.');
     return;
@@ -18686,7 +18688,7 @@ async function openCollectModal(orderId, customerName, price, deposit, src) {
   // Fully prepaid must be resolved before restoring any previous collection.
   // Otherwise a legacy/previous sales value can incorrectly reappear in the
   // delivery-sales field even though the real remaining amount is zero.
-  const salesValue = _collectIsFullyPrepaid ? 0 : last
+  const salesValue = _collectIsFullyPrepaid ? 0 : last && (isAdmin() || order?.status === 'Signed')
     ? (Number(last.sales || 0) === 0 ? normalRemaining : Number(last.sales || 0))
     : (normalRemaining > 0 ? normalRemaining : (calculationPrice || ''));
 
