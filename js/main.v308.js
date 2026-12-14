@@ -1669,8 +1669,8 @@ let currentStockTake = null;
 let currentStockTakeRows = [];
 const STOCK_TAKES_STORAGE_KEY = 'okb_branch_stock_takes_v1';
 
-function canCreateStockTake(){ return isAdmin() || isAccountManager() || isStoreManager() || isCashier(); }
-function canCloseStockTake(){ return isAdmin() || isAccountManager() || isStoreManager(); }
+function canCreateStockTake(){ return hasButtonPermission('btn_stock_take_create'); }
+function canCloseStockTake(){ return hasButtonPermission('btn_stock_take_close'); }
 function stockItemCategory(item){ return String(item?.category || item?.item_category || item?.product_category || 'غير مصنف').trim() || 'غير مصنف'; }
 function stockItemBarcode(item){ return String(item?.barcode || item?.item_barcode || item?.product_barcode || item?.code || item?.sku || item?.id || '').trim(); }
 function stockItemSystemQty(item){ return Number(item?.stock_quantity ?? item?.stock_qty ?? item?.quantity ?? item?.current_stock ?? item?.balance ?? 0) || 0; }
@@ -1779,7 +1779,7 @@ function updateStockTakeSummary(){
 function persistCurrentStockTake(){ if(!currentStockTake)return; currentStockTake.updated_at=new Date().toISOString(); const take={...currentStockTake,rows:currentStockTakeRows}; const list=getSavedStockTakes(); const idx=list.findIndex(x=>x.id===take.id); if(idx>=0)list[idx]=take;else list.push(take);setSavedStockTakes(list); }
 async function saveStockTakeDraft(){ if(!currentStockTake||currentStockTake.status==='closed')return;persistCurrentStockTake();await logActivity('stock_take_draft','حفظ جرد مؤقت',`${currentStockTake.name} — فرع ${currentStockTake.branch}`,{branch_name:currentStockTake.branch});alert('تم حفظ الجرد مؤقتاً ويمكنك استكماله لاحقاً'); }
 async function closeCurrentStockTake(){
-  if(!canCloseStockTake()){alert('قفل الجرد متاح للأدمن وAccount Manager وStore Manager فقط');return;} if(!currentStockTake||currentStockTake.status==='closed')return;
+  if(!canCloseStockTake()){alert('قفل الجرد يحتاج صلاحية 🔒 قفل الجرد وتسوية الرصيد من Permission → Branch Stock — تحكم');return;} if(!currentStockTake||currentStockTake.status==='closed')return;
   const uncounted=currentStockTakeRows.filter(r=>r.actual_qty===null||r.actual_qty==='').length; if(uncounted && !confirm(`يوجد ${uncounted} منتج لم يتم جرده. سيتم اعتبار الكمية الفعلية لهم مساوية لرصيد السيستم. هل تريد المتابعة؟`))return;
   currentStockTakeRows.forEach(r=>{if(r.actual_qty===null||r.actual_qty==='')r.actual_qty=Number(r.system_qty||0);});
   if(!confirm('سيتم قفل الجرد ومنع التعديل وتسوية رصيد المخزن على الكمية الفعلية. هل أنت متأكد؟'))return;
@@ -1809,7 +1809,7 @@ const BRANCH_STOCK_CRITICAL_LIMIT = 10;
 
 function canManageBranchStockSystem(){ return isAdmin(); }
 function canViewAllBranchStockBranches(){ return isAdmin(); }
-function canEditBranchStockCount(){ return isAdmin() || isAccountManager() || isStoreManager() || isAccountSupervisor() || isCashier(); }
+function canEditBranchStockCount(){ return hasButtonPermission('btn_stock_count_edit'); }
 function canAddBranchStockBalance(){ return hasButtonPermission('btn_branch_stock_add_balance'); }
 function canUseBranchStockActions(){ return hasButtonPermission('btn_branch_stock_actions'); }
 function canEditPendingBranchStockRequest(){ return isAdmin() || isAccountManager(); }
@@ -2197,8 +2197,12 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'branch_stock', label:'Branch Stock', group:'Main' },
   { key:'btn_branch_stock_add_balance', label:'➕ عمود إضافة رصيد', group:'Branch Stock — تحكم' },
   { key:'btn_branch_stock_actions', label:'✅❌ عمود الإجراءات', group:'Branch Stock — تحكم' },
+  { key:'btn_stock_take_create', label:'📝 بدء جرد وحفظ مسودة', group:'Branch Stock — تحكم' },
+  { key:'btn_stock_take_close', label:'🔒 قفل الجرد وتسوية الرصيد', group:'Branch Stock — تحكم' },
+  { key:'btn_stock_count_edit', label:'🔢 تعديل الكمية الفعلية في الجرد', group:'Branch Stock — تحكم' },
   { key:'settings_root', label:'Settings', group:'Settings' },
   { key:'settings_page', label:'Settings — المنتجات والدكاترة والشحن', group:'Settings' },
+  { key:'settings_doctors_add', label:'➕ إضافة دكتور جديد', group:'Settings' },
   { key:'users', label:'Users', group:'Settings' },
   { key:'daily_report', label:'Daily Report', group:'Settings' },
   { key:'activity_log', label:'Activity Log', group:'Main' },
@@ -2218,6 +2222,8 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'btn_branch_edit_signed', label:'🔐 تعديل أوردر Signed', group:'الفروع — إدارة' },
   { key:'btn_branch_transfer', label:'🔄 تحويل', group:'الفروع — إدارة' },
   { key:'btn_delete_upfront_proof', label:'🖼️ حذف إثبات السكرتارية', group:'الفروع — إدارة' },
+  { key:'btn_delete_upfront_proof_signed', label:'🖼️🔐 حذف إثبات السكرتارية لأوردر Signed', group:'الفروع — إدارة' },
+  { key:'btn_branch_inline_edit', label:'✏️ التعديل المباشر من جدول الفرع (Delivering)', group:'الفروع — إدارة' },
   { key:'btn_branch_shipping_rank', label:'🚚 Shipping Rank', group:'الفروع — إدارة' },
   { key:'btn_delete_collection_proof', label:'🖼️ حذف إثبات التحصيل', group:'الخزنة — تحكم' },
   { key:'btn_khazna_summary', label:'📊 Summary Report', group:'الخزنة — تقارير' },
@@ -2295,6 +2301,13 @@ function getDefaultRolePermissions(role) {
     branch_stock:branchRole || accounting,
     btn_branch_stock_add_balance:false,
     btn_branch_stock_actions:false,
+    // v461 Phase 1: former hardcoded role rules, now editable from Permission.
+    btn_stock_take_create:accounting || branchRole,
+    btn_stock_take_close:accounting || key === 'store_manager',
+    btn_stock_count_edit:accounting || branchRole,
+    settings_doctors_add:executive,
+    btn_branch_inline_edit:key === 'secretary' || executive,
+    btn_delete_upfront_proof_signed:false,
     settings_root:true,
     settings_page:executive,
     users:executive,
@@ -2395,6 +2408,8 @@ function hasRoleFeature(feature) {
   const roleAllowed=Boolean(rolePermissions[feature]);
   if(feature==='okb_stores'&&Boolean(rolePermissions.commission))return true;
   if(feature==='commission')return roleAllowed;
+  // Server approval (okb_can_approve_commission) reads the Role permission only.
+  if(feature==='btn_commission_approve')return roleAllowed;
   // A permission granted by either the Role matrix or the user's individual
   // permissions is enough. A stale individual `false` must never cancel a
   // newer permission that the admin granted to the whole Role.
@@ -13280,7 +13295,7 @@ function editDoctorSettings(id) {
 
 $("doctorSettingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!isAdmin() && !isExecutiveAssistant()) { alert("غير مسموح"); return; }
+  if (!hasRoleFeature('settings_doctors_add')) { alert("إضافة دكتور تحتاج صلاحية ➕ إضافة دكتور جديد من Permission → Settings"); return; }
   const name = $("settingDoctorName").value.trim();
   const code = $("settingCodeDoctor").value.trim();
   const editingId = String(document.getElementById('editingDoctorId')?.value || '').trim();
@@ -15495,7 +15510,7 @@ function canUseBranchInlineEdit(order, showMessage = false) {
   if (!hasButtonPermission('btn_branch_edit')) return deny('زر التعديل غير مضاف لصلاحيات حسابك');
   if (isAdmin()) return true;
   if (String(order.status || '').trim().toLowerCase() === 'signed') return deny('تعديل أوردر Signed يتم من التحديد الذكي فقط لمن لديه صلاحية 🔐 تعديل أوردر Signed.');
-  if (!isSecretary() && !isExecutiveAssistant()) return deny('زر التعديل المباشر غير متاح لهذا الـ Role.');
+  if (!hasButtonPermission('btn_branch_inline_edit')) return deny('التعديل المباشر يحتاج صلاحية ✏️ التعديل المباشر من Permission → الفروع — إدارة.');
   if (String(order.status || '').trim().toLowerCase() !== 'delivering') {
     return deny('زر التعديل متاح في حالة Delivering فقط.');
   }
@@ -15885,7 +15900,7 @@ function syncBranchSelectionUI(currentPageRows=getCurrentBranchPageRows()){
   if(deleteProofBtn){
     const selectedOrder=selectedOrders.length===1?selectedOrders[0]:null;
     const hasPaymentProof=Boolean(String(selectedOrder?.payment_image||'').trim());
-    const shouldShow=count===1&&selectedOrders.length===1&&hasPaymentProof&&hasButtonPermission('btn_delete_upfront_proof')&&(isAdmin()||String(selectedOrder?.status||'').trim()!=='Signed');
+    const shouldShow=count===1&&selectedOrders.length===1&&hasPaymentProof&&hasButtonPermission('btn_delete_upfront_proof')&&(isAdmin()||String(selectedOrder?.status||'').trim()!=='Signed'||hasButtonPermission('btn_delete_upfront_proof_signed'));
     deleteProofBtn.classList.toggle('hidden',!shouldShow);
     deleteProofBtn.disabled=!shouldShow;
     deleteProofBtn.setAttribute('aria-hidden',shouldShow?'false':'true');
@@ -15955,11 +15970,11 @@ async function deleteSelectedBranchPaymentProof(){
   if(!hasButtonPermission('btn_delete_upfront_proof')){alert('حذف إثبات السكرتارية غير مضاف لصلاحيات حسابك');return;}
   if(branchSelectedOrderIds.size!==1)return;
   const order=branchOrders.find(item=>branchSelectedOrderIds.has(String(item.id)));
-  if(order&&String(order.status||'').trim()==='Signed'&&!isAdmin()){
-    alert('لا يمكن حذف إثبات السكرتارية بعد تسليم الأوردر (Signed). هذا الإجراء متاح للأدمن فقط.');
+  if(order&&String(order.status||'').trim()==='Signed'&&!isAdmin()&&!hasButtonPermission('btn_delete_upfront_proof_signed')){
+    alert('حذف إثبات السكرتارية لأوردر Signed يحتاج صلاحية 🖼️🔐 من Permission → الفروع — إدارة.');
     return;
   }
-  if(order&&!canMutateSignedOrder(order,'حذف إثبات السكرتارية','btn_delete_upfront_proof'))return;
+  if(order&&!canMutateSignedOrder(order,'حذف إثبات السكرتارية','btn_delete_upfront_proof_signed'))return;
   if(!order||!order.payment_image){
     syncBranchSelectionUI();
     return;
@@ -18023,7 +18038,7 @@ function syncKhaznaSelectionUI(visibleOrders = null) {
   if (bar) bar.classList.toggle('hidden', selectedCount === 0);
   if (count) count.textContent = `${selectedCount} محدد`;
   if (deleteBtn) deleteBtn.classList.toggle('hidden', !isAdmin() || selectedCount === 0);
-  const canDeleteCollectionProof = canUseExistingTreasuryWriteControls() &&
+  const canDeleteCollectionProof = canViewKhazna() &&
     hasButtonPermission('btn_delete_collection_proof') && selectedCount === 1 && Boolean(getOrderCollectionProofUrl(selected[0]));
   if (deleteProofBtn) deleteProofBtn.classList.toggle('hidden', !canDeleteCollectionProof);
 
@@ -18063,7 +18078,7 @@ async function deleteSelectedKhaznaOrders() {
 }
 
 async function deleteSelectedKhaznaCollectionProof() {
-  if (!canUseExistingTreasuryWriteControls()) return;
+  if (!canViewKhazna()) return;
   if (!hasButtonPermission('btn_delete_collection_proof')) { alert('حذف إثبات التحصيل غير مضاف لصلاحيات حسابك'); return; }
   const selected = khaznaOrders.filter(order => khaznaSelectedIds.has(String(order.id)));
   if (selected.length !== 1) return;
