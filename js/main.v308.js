@@ -2209,6 +2209,7 @@ const ROLE_PERMISSION_FEATURES = [
   { key:'btn_dashboard_export_okb_branch', label:'OKB Branch', group:'Dashboard — Export' },
   { key:'btn_dashboard_import', label:'📥 Import Excel', group:'Dashboard — إدارة' },
   { key:'btn_dashboard_edit', label:'✏️ تعديل', group:'Dashboard — إدارة' },
+  { key:'btn_order_status_change', label:'🔁 تغيير حالة الأوردر (Returned / Cancel)', group:'Dashboard — إدارة' },
   { key:'btn_branch_export', label:'⬇ Export', group:'الفروع — Export' },
   { key:'btn_branch_export_details', label:'Details', group:'الفروع — Export' },
   { key:'btn_branch_export_smart', label:'Smart Summary', group:'الفروع — Export' },
@@ -2313,6 +2314,9 @@ function getDefaultRolePermissions(role) {
     btn_dashboard_export_okb_branch:false,
     btn_dashboard_import:!doctor,
     btn_dashboard_edit:!doctor,
+    // Reopening/changing Returned or Cancel orders is granted explicitly by Admin.
+    // Signed status changes remain Admin-only and are not affected by this key.
+    btn_order_status_change:false,
     customer_profile_show_username:false,
     btn_branch_export:!doctor,
     btn_branch_export_details:!doctor,
@@ -2407,6 +2411,34 @@ function canEditSignedBranchOrder(order, showMessage = true) {
   if (isAdmin() || hasButtonPermission('btn_branch_edit_signed')) return true;
   if (showMessage) alert('لا يمكن تعديل أوردر Signed. يلزم صلاحية 🔐 تعديل أوردر Signed من Permission → الفروع — إدارة.');
   return false;
+}
+
+// v460: status changes on closed orders follow Permission. Signed and collected
+// orders stay Admin-only (same rule as the server guard okb_guard_order_collection).
+function canChangeOrderStatusFromEdit(order) {
+  if (!order || isAdmin()) return true;
+  const status = String(order.status || '').trim();
+  if (status === 'Signed') return false;
+  if ((getCollectMeta(order).history || []).length > 0) return false;
+  if (status === 'Returned' || status === 'Cancel') return hasButtonPermission('btn_order_status_change');
+  return true;
+}
+function orderStatusChangeDeniedMessage(order) {
+  return String(order?.status || '').trim() === 'Signed' || (getCollectMeta(order).history || []).length > 0
+    ? 'تغيير حالة أوردر Signed أو أوردر عليه تحصيل متاح للأدمن فقط.'
+    : 'تغيير حالة أوردر Returned / Cancel يحتاج صلاحية 🔁 تغيير حالة الأوردر من Permission → Dashboard — إدارة.';
+}
+function applyOrderStatusEditLock(selectEl, order) {
+  if (!selectEl || canChangeOrderStatusFromEdit(order)) return;
+  selectEl.disabled = true;
+  selectEl.style.opacity = '0.85';
+  selectEl.title = orderStatusChangeDeniedMessage(order);
+}
+function okbFriendlyOrderSaveError(err) {
+  const message = String(err?.message || err || '');
+  if (message.includes('Daily treasury is locked')) return 'يومية الخزنة الخاصة بهذا الأوردر مقفولة. افتح اليومية من الخزنة الأول ثم عدّل.';
+  if (message.includes('Admin required to change a closed order')) return 'تغيير حالة هذا الأوردر غير مسموح لحسابك. ' + 'Signed أو أوردر عليه تحصيل = الأدمن فقط، و Returned / Cancel = صلاحية 🔁 تغيير حالة الأوردر.';
+  return message;
 }
 
 async function loadRolePermissions({fresh=false,throwOnError=false}={}) {
@@ -7177,6 +7209,7 @@ function resetForm() {
   orderForm.reset(); 
   editId = null; 
   restoreOrderStatusBaseOptions(document.getElementById('status'));
+  { const dashStatusSelect = document.getElementById('status'); if (dashStatusSelect) { dashStatusSelect.disabled = false; dashStatusSelect.style.opacity = ''; dashStatusSelect.title = ''; } }
   submitBtn.textContent = "إضافة الأوردر"; 
   const adminDateWrap = document.getElementById('adminOrderDateWrap');
   const adminDateInput = document.getElementById('adminOrderDate');
@@ -8402,6 +8435,10 @@ orderForm.addEventListener("submit", async (e) => {
       if (existingOrder && !canCurrentUserEditRegisteredOrder(existingOrder, true, 'btn_dashboard_edit')) {
         return;
       }
+      if (existingOrder && orderData.status !== existingOrder.status && !canChangeOrderStatusFromEdit(existingOrder)) {
+        alert(orderStatusChangeDeniedMessage(existingOrder));
+        return;
+      }
       result = await supabaseClient.from("orders").update(orderData).eq("id", editId).select();
       if (result.error) throw result.error;
       orderId = editId;
@@ -8465,7 +8502,7 @@ orderForm.addEventListener("submit", async (e) => {
     
   } catch (error) {
     console.error("❌ Error in form submission:", error);
-    alert("مشكلة في الحفظ: " + error.message);
+    alert("مشكلة في الحفظ: " + okbFriendlyOrderSaveError(error));
   } finally {
     releaseDashboardSubmit();
   }
@@ -8607,7 +8644,8 @@ function syncOKBFilterStatusOptionsForEdit(selectEl, currentStatus = '', allowEx
   if (!current) return;
   // Returning to Signed uses collection so a reopened receipt is corrected atomically.
   if (current !== 'Signed') Array.from(selectEl.options).find(option => option.value === 'Signed')?.remove();
-  if (isAdmin() && ['Signed','Returned','Cancel'].includes(current) &&
+  if ((isAdmin() ? ['Signed','Returned','Cancel'].includes(current)
+      : (['Returned','Cancel'].includes(current) && hasButtonPermission('btn_order_status_change'))) &&
       !Array.from(selectEl.options).some(option => option.value === 'Delivering')) {
     selectEl.add(new Option('Delivering', 'Delivering'));
   }
@@ -8667,6 +8705,9 @@ window.editOrder = function (id) {
 
   if($("deposit")) $("deposit").value = o.deposit || 0;
   syncOKBFilterStatusOptionsForEdit(status, o.status || '');
+  const dashStatusSelect = document.getElementById('status');
+  if (dashStatusSelect) { dashStatusSelect.disabled = false; dashStatusSelect.style.opacity = ''; dashStatusSelect.title = ''; }
+  applyOrderStatusEditLock(dashStatusSelect, o);
   const orderFlags = getOrderFlagMeta(o);
   const urgentEl = document.getElementById('dashUrgentOrder');
   const replacementEl = document.getElementById('dashReplacementOrder');
@@ -16029,6 +16070,7 @@ function editBranchOrder(id) {
     branchStatusSelect.disabled = !hasButtonPermission('btn_branch_edit');
     branchStatusSelect.style.opacity = hasButtonPermission('btn_branch_edit') ? '1' : '0.85';
     branchStatusSelect.title = hasButtonPermission('btn_branch_edit') ? 'مسموح بتعديل حالة الأوردر' : 'غير مسموح بتعديل حالة الأوردر';
+    applyOrderStatusEditLock(branchStatusSelect, o);
   }
   setValue('bOrderNotes',cleanVisibleOrderNotes(o.notes||''));
   setProductCartFromOrder('branch',o);
@@ -16232,6 +16274,10 @@ document.addEventListener('DOMContentLoaded', function() {
         if(!canCurrentUserEditRegisteredOrder(editingOrder, true, 'btn_branch_edit')){
           return;
         }
+        if(orderData.status!==editingOrder.status&&!canChangeOrderStatusFromEdit(editingOrder)){
+          alert(orderStatusChangeDeniedMessage(editingOrder));
+          return;
+        }
         const result=await supabaseClient.from('orders').update(orderData).eq('id',editingOrder.id).select().single();
         savedOrder=result.data;
         error=result.error;
@@ -16292,7 +16338,7 @@ document.addEventListener('DOMContentLoaded', function() {
         await loadBranchOrders(); // Defensive fallback if server returned no row.
       }
     } catch (err) {
-      alert('مشكلة في الحفظ: ' + err.message);
+      alert('مشكلة في الحفظ: ' + okbFriendlyOrderSaveError(err));
     } finally {
       releaseBranchSubmit();
     }
