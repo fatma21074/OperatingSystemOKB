@@ -6406,9 +6406,13 @@ function canSeeStoresReportOrder(order){
 function updateOKBStoresReportBadge(count){const el=document.getElementById('okbStoresReportBadge');if(!el)return;const n=Math.max(0,Number(count)||0);el.textContent=n>99?'99+':String(n);el.classList.toggle('hidden',!hasRoleFeature('stores_report')||n<1);}
 async function refreshOKBStoresReportBadge(){
   if(!currentUser||!hasRoleFeature('stores_report'))return updateOKBStoresReportBadge(0);
-  const {data,error}=await supabaseClient.from('orders').select('id,status,branch').in('status',['Returned','Cancel']).limit(3000);
-  if(error){console.warn('Stores report badge error:',error.message);return;}
-  updateOKBStoresReportBadge((data||[]).filter(canSeeStoresReportOrder).length);
+  const user=currentUser,branches=getOKBStoresReportBranches();
+  if(!branches.length)return updateOKBStoresReportBadge(0);
+  // v462: the badge needs a number only; HEAD returns the count without any rows.
+  const {count,error}=await supabaseClient.from('orders').select('id',{count:'exact',head:true}).in('status',['Returned','Cancel']).in('branch',branches);
+  if(currentUser!==user)return;
+  if(error||count===null){console.warn('Stores report badge error:',error?.message||'missing count');return;}
+  updateOKBStoresReportBadge(count);
 }
 function stopOKBStoresReportNotifications(){if(storesReportPollingTimer)clearInterval(storesReportPollingTimer);storesReportPollingTimer=null;updateOKBStoresReportBadge(0);}
 function startOKBStoresReportNotifications(){stopOKBStoresReportNotifications();if(!currentUser||!hasRoleFeature('stores_report'))return;refreshOKBStoresReportBadge();storesReportPollingTimer=setInterval(refreshOKBStoresReportBadge,300000);}
@@ -15547,8 +15551,17 @@ async function confirmBranchCancelStatus(){
   const typeLabel=target==='Cancel'?'الغاء من الدكتور في الجروب':'الغاء من العميل مع المندوب';
   const noteLine=`نوع الإلغاء: ${typeLabel}\nسبب الإلغاء: ${reason}`;
   const newNotes=appendVisibleOrderNote(order.notes||'',noteLine); const btn=$('branchCancelConfirmBtn'); if(btn){btn.disabled=true;btn.textContent='جاري الحفظ...';}
-  const {error}=await supabaseClient.from('orders').update({status:dbStatus,notes:newNotes}).eq('id',orderId); if(btn){btn.disabled=false;btn.textContent='تأكيد الإلغاء';} if(error){alert('مشكلة في تعديل الحالة: '+error.message);return;}
-  await logActivity('order_cancelled',typeLabel,`العميل: ${order.customer_name||'—'} | الحالة: ${dbStatus} | السبب: ${reason}`,getActivityOrderInfo(order)); closeBranchCancelStatusModal(); await loadBranchOrders(); await loadDashboardMonthOrders(); alert(dbStatus==='Cancel'?'تم تحويل حالة الأوردر إلى Cancel':'تم تحويل حالة الأوردر إلى Returned');
+  const {data:savedOrder,error}=await supabaseClient.from('orders').update({status:dbStatus,notes:newNotes}).eq('id',orderId).select().maybeSingle(); if(btn){btn.disabled=false;btn.textContent='تأكيد الإلغاء';} if(error){alert('مشكلة في تعديل الحالة: '+error.message);return;}
+  await logActivity('order_cancelled',typeLabel,`العميل: ${order.customer_name||'—'} | الحالة: ${dbStatus} | السبب: ${reason}`,getActivityOrderInfo(order)); closeBranchCancelStatusModal();
+  // v462: patch the saved row in every open list instead of re-downloading two months.
+  if(savedOrder?.id){
+    handleOrderReadRealtime({eventType:'UPDATE',new:savedOrder,old:order});
+    renderBranchOrders();
+    // Same Dashboard outcome as a month reload; any other loaded period still reloads.
+    if(ordersDataScope!==`range:${getCurrentDashboardMonthRange().key}`||historicalOrderSearchState.dashboard.addedIds.size)await loadDashboardMonthOrders();
+    else{setDashboardCurrentMonthRange();renderOrders();renderAnalytics();renderRanks();}
+  }else{await loadBranchOrders();await loadDashboardMonthOrders();}
+  alert(dbStatus==='Cancel'?'تم تحويل حالة الأوردر إلى Cancel':'تم تحويل حالة الأوردر إلى Returned');
 }
 
 async function openBranchShippingRankFromBranch() {
